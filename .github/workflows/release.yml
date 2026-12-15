@@ -1,0 +1,67 @@
+name: Build & Publish Vero APK Release
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v5
+        with:
+          java-version: "17"
+          distribution: "temurin"
+
+      - name: Install Android SDK packages
+        run: |
+          set -e
+          SDK_DIR="$HOME/android-sdk"
+          mkdir -p "$SDK_DIR/cmdline-tools/latest"
+          curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdtools.zip
+          unzip -qo /tmp/cmdtools.zip -d /tmp/cmdtools_extract
+          mv /tmp/cmdtools_extract/cmdline-tools/* "$SDK_DIR/cmdline-tools/latest/"
+          rm -rf /tmp/cmdtools.zip /tmp/cmdtools_extract
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "$SDK_DIR/cmdline-tools/latest/bin:$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
+          echo "sdk.dir=$SDK_DIR" > local.properties
+          SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          chmod +x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Build Signed Release APK
+        run: |
+          set -e
+          rm -f app/release-keystore.jks
+          keytool -genkeypair -v \
+            -keystore app/release-keystore.jks \
+            -alias aegis_key \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass aegis2026shield \
+            -keypass aegis2026shield \
+            -dname "CN=grag, OU=Mobile, O=grag, L=Global, S=Tech, C=US"
+          gradle assembleRelease --no-daemon --max-workers=2
+          mkdir -p dist
+          APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          test -n "$APK_PATH"
+          cp "$APK_PATH" dist/grag-v2.${{ github.run_number }}.apk
+
+      - name: Publish to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.${{ github.run_number }}
+          name: "grag v2.${{ github.run_number }}"
+          body: "Vero ۲: محافظ همیشگی با سه بخش شهروند، والد و فرزند. بدون سرور."
+          files: dist/grag-v2.${{ github.run_number }}.apk
+          draft: false
+          prerelease: false
