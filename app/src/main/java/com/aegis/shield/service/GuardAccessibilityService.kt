@@ -33,7 +33,7 @@ class GuardAccessibilityService : AccessibilityService() {
         overlay = MascotOverlay(this)
         val role = Prefs.get(this).role
         if ((role == Role.CHILD || role == Role.CITIZEN) && License.active(this)) {
-            overlay?.show("سلام! من مراقبتم 🐾", MascotMood.HAPPY, 4500L)
+            overlay?.show("سلام! من GRAG هستم؛ همراه و مراقب هوشمند تو.", MascotMood.HAPPY, 0L)
         }
     }
 
