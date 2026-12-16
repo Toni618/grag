@@ -14,7 +14,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.RecognitionListener
 import android.speech.tts.TextToSpeech
-import android.provider.SearchManager
+import android.app.SearchManager
 import android.view.Gravity
 import android.widget.*
 import androidx.activity.ComponentActivity
@@ -246,7 +246,7 @@ class DailyAssistantActivity : ComponentActivity() {
     }
 
     override fun onRequestPermissionsResult(
-        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+        requestCode: Int, permissions: Array<String>, grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 23 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
