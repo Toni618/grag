@@ -2,6 +2,15 @@ package com.aegis.shield.ui
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
+import org.json.JSONArray
+import java.util.Locale
+import java.util.Date
+import java.text.SimpleDateFormat
+import android.app.SearchManager
+import android.widget.EditText
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -131,48 +140,282 @@ class MascotView(ctx: Context) : View(ctx) {
  * Persistent draggable accessibility overlay.
  * Timed messages disappear, while the robot itself remains available.
  */
+
 class MascotOverlay(private val svc: AccessibilityService) {
     private val wm = svc.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
+
     private var root: LinearLayout? = null
     private var robot: MascotView? = null
     private var bubble: TextView? = null
+    private var miniPanel: LinearLayout? = null
+    private var input: EditText? = null
+    private var answer: TextView? = null
     private var params: WindowManager.LayoutParams? = null
     private var attached = false
 
     private fun dp(value: Int): Int =
         (value * svc.resources.displayMetrics.density).toInt()
 
+    private fun closeMini() {
+        miniPanel?.visibility = View.GONE
+        val edit = input ?: return
+        val imm = svc.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.hideSoftInputFromWindow(edit.windowToken, 0)
+        params?.let {
+            it.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+            try { root?.let { view -> wm.updateViewLayout(view, it) } } catch (_: Exception) {}
+        }
+    }
+
+    private fun openMini() {
+        val panel = miniPanel ?: return
+        val edit = input ?: return
+        val lp = params ?: return
+
+        if (panel.visibility == View.VISIBLE) {
+            closeMini()
+            return
+        }
+
+        panel.visibility = View.VISIBLE
+        lp.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+        try {
+            root?.let { wm.updateViewLayout(it, lp) }
+            edit.requestFocus()
+            edit.postDelayed({
+                val imm = svc.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                imm.showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT)
+            }, 180)
+        } catch (_: Exception) {}
+    }
+
+    private fun answerQuestion(question: String): String {
+        val q = question.trim()
+        if (q.isBlank()) return "سؤالت را بنویس تا کمکت کنم."
+
+        val prefs = svc.getSharedPreferences("grag_daily", Context.MODE_PRIVATE)
+
+        if (q.startsWith("ثبت کار") || q.startsWith("یادداشت")) {
+            val task = q.substringAfter(":").trim().ifBlank {
+                q.removePrefix("ثبت کار").removePrefix("یادداشت").trim()
+            }
+            if (task.isBlank()) return "بعد از «ثبت کار:» عنوان کارت را بنویس."
+            val list = try {
+                JSONArray(prefs.getString("tasks", "[]"))
+            } catch (_: Exception) {
+                JSONArray()
+            }
+            list.put(task)
+            prefs.edit().putString("tasks", list.toString()).apply()
+            return "کار ثبت شد: $task"
+        }
+
+        if (q.contains("کارهای من") || q.contains("لیست کار") || q.contains("وظایف")) {
+            val list = try {
+                JSONArray(prefs.getString("tasks", "[]"))
+            } catch (_: Exception) {
+                JSONArray()
+            }
+            if (list.length() == 0) return "هنوز کاری ثبت نکرده‌ای."
+            return buildString {
+                append("کارهای ثبت‌شده تو:\n")
+                for (i in 0 until list.length()) {
+                    append("${i + 1}. ${list.optString(i)}\n")
+                }
+            }
+        }
+
+        if (q.contains("ساعت") || q.contains("زمان")) {
+            return "ساعت دستگاه: " +
+                SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+        }
+
+        if (q.contains("تاریخ") || q.contains("امروز")) {
+            return "امروز: " +
+                SimpleDateFormat("EEEE، yyyy/MM/dd", Locale.getDefault()).format(Date())
+        }
+
+        val regex = Regex("""(-?\d+(?:\.\d+)?)\s*([+\-*/])\s*(-?\d+(?:\.\d+)?)""")
+        val match = regex.find(q)
+        if (match != null) {
+            val a = match.groupValues[1].toDouble()
+            val b = match.groupValues[3].toDouble()
+            return when (match.groupValues[2]) {
+                "+" -> "نتیجه: ${a + b}"
+                "-" -> "نتیجه: ${a - b}"
+                "*" -> "نتیجه: ${a * b}"
+                "/" -> if (b == 0.0) "تقسیم بر صفر ممکن نیست." else "نتیجه: ${a / b}"
+                else -> "این محاسبه را متوجه نشدم."
+            }
+        }
+
+        return "این سؤال به اطلاعات بیشتری نیاز دارد. می‌توانم آفلاین ساعت، تاریخ، محاسبات و کارهایت را مدیریت کنم. برای جست‌وجوی اینترنتی از دکمه جست‌وجو استفاده کن."
+    }
+
+    private fun searchOnline() {
+        val q = input?.text?.toString()?.trim().orEmpty()
+        if (q.isBlank()) {
+            answer?.text = "اول عبارت جست‌وجو را بنویس."
+            return
+        }
+        try {
+            val intent = Intent(Intent.ACTION_WEB_SEARCH)
+                .putExtra(SearchManager.QUERY, q)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            svc.startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                val url = "https://www.google.com/search?q=" +
+                    java.net.URLEncoder.encode(q, "UTF-8")
+                svc.startActivity(
+                    Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (_: Exception) {
+                answer?.text = "مرورگر در دسترس نیست."
+            }
+        }
+    }
+
     private fun ensureOverlay() {
         if (attached) return
 
         val container = LinearLayout(svc).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.VERTICAL
             setPadding(dp(5), dp(5), dp(5), dp(5))
         }
 
+        val top = LinearLayout(svc).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
         val mascot = MascotView(svc)
-        container.addView(mascot, LinearLayout.LayoutParams(dp(76), dp(76)))
+        top.addView(mascot, LinearLayout.LayoutParams(dp(72), dp(72)))
 
         val message = TextView(svc).apply {
             setTextColor(Color.WHITE)
             textSize = 13f
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            maxWidth = dp(220)
+            maxWidth = dp(205)
             background = GradientDrawable().apply {
-                setColor(Color.rgb(25, 27, 33))
+                setColor(Color.rgb(25, 27, 40))
                 cornerRadius = dp(16).toFloat()
                 setStroke(dp(2), Color.rgb(255, 138, 36))
             }
             visibility = View.GONE
         }
-        val bubbleParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
+        val bubbleParams = LinearLayout.LayoutParams(-2, -2)
         bubbleParams.marginStart = dp(5)
-        container.addView(message, bubbleParams)
+        top.addView(message, bubbleParams)
+        container.addView(top)
+
+        val panel = LinearLayout(svc).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(31, 39, 68), Color.rgb(15, 25, 48))
+            ).apply {
+                cornerRadius = dp(21).toFloat()
+                setStroke(dp(1), Color.rgb(95, 116, 170))
+            }
+            visibility = View.GONE
+        }
+
+        val heading = TextView(svc).apply {
+            text = "GRAG  ✦  دستیار کوچک"
+            textSize = 16f
+            setTextColor(Color.rgb(69, 227, 200))
+            setPadding(0, 0, 0, dp(8))
+        }
+        panel.addView(heading)
+
+        val reply = TextView(svc).apply {
+            text = "سلام! همین‌جا از من سؤال بپرس."
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            setPadding(dp(10), dp(9), dp(10), dp(9))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(11, 18, 38))
+                cornerRadius = dp(13).toFloat()
+            }
+        }
+        panel.addView(reply)
+
+        val edit = EditText(svc).apply {
+            hint = "اینجا بنویس..."
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.LTGRAY)
+            setSingleLine(true)
+            imeOptions = EditorInfo.IME_ACTION_SEND
+            setPadding(dp(11), dp(9), dp(11), dp(9))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(11, 18, 38))
+                cornerRadius = dp(13).toFloat()
+                setStroke(dp(1), Color.rgb(75, 96, 145))
+            }
+        }
+        panel.addView(edit, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            topMargin = dp(9)
+        })
+
+        val actions = LinearLayout(svc).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+
+        fun miniButton(title: String, color: Int, action: () -> Unit) {
+            val button = TextView(svc).apply {
+                text = title
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setTextColor(color)
+                setPadding(dp(9), dp(11), dp(9), dp(11))
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(37, 49, 78))
+                    cornerRadius = dp(12).toFloat()
+                    setStroke(dp(1), color)
+                }
+                setOnClickListener { action() }
+            }
+            actions.addView(button, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                marginStart = dp(3)
+                marginEnd = dp(3)
+            })
+        }
+
+        miniButton("ارسال", Color.rgb(69, 227, 200)) {
+            val q = edit.text.toString()
+            reply.text = answerQuestion(q)
+            edit.text.clear()
+            val imm = svc.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.hideSoftInputFromWindow(edit.windowToken, 0)
+        }
+        miniButton("جست‌وجو", Color.rgb(154, 140, 255)) {
+            searchOnline()
+        }
+        miniButton("بستن", Color.LTGRAY) {
+            closeMini()
+        }
+        panel.addView(actions, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(8)
+        })
+
+        edit.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEND) {
+                reply.text = answerQuestion(edit.text.toString())
+                edit.text.clear()
+                true
+            } else false
+        }
+
+        container.addView(panel, LinearLayout.LayoutParams(dp(292), -2).apply {
+            topMargin = dp(5)
+        })
 
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -185,6 +428,7 @@ class MascotOverlay(private val svc: AccessibilityService) {
             gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
             x = dp(8)
             y = 0
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         }
 
         var downX = 0f
@@ -217,8 +461,8 @@ class MascotOverlay(private val svc: AccessibilityService) {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (!dragged) {
-                        message.visibility =
-                            if (message.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                        if (panel.visibility == View.VISIBLE) closeMini()
+                        else openMini()
                     }
                     true
                 }
@@ -231,6 +475,9 @@ class MascotOverlay(private val svc: AccessibilityService) {
             root = container
             robot = mascot
             bubble = message
+            miniPanel = panel
+            input = edit
+            answer = reply
             params = lp
             attached = true
         } catch (_: Exception) {
@@ -257,12 +504,16 @@ class MascotOverlay(private val svc: AccessibilityService) {
     fun remove() {
         handler.post {
             handler.removeCallbacks(hideMessage)
+            closeMini()
             if (attached) {
                 try { root?.let { wm.removeView(it) } } catch (_: Exception) {}
             }
             root = null
             robot = null
             bubble = null
+            miniPanel = null
+            input = null
+            answer = null
             params = null
             attached = false
         }

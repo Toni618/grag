@@ -15,6 +15,7 @@ import android.speech.SpeechRecognizer
 import android.speech.RecognitionListener
 import android.speech.tts.TextToSpeech
 import android.app.SearchManager
+import com.aegis.shield.ui.MascotView
 import android.view.Gravity
 import android.widget.*
 import androidx.activity.ComponentActivity
@@ -43,63 +44,131 @@ class DailyAssistantActivity : ComponentActivity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 22)
         }
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
-            setBackgroundColor(0xFF101418.toInt())
-        }
 
-        fun label(text: String, size: Float = 16f): TextView =
+        fun dp(value: Int): Int =
+            (value * resources.displayMetrics.density).toInt()
+
+        fun label(text: String, size: Float = 14f, color: Int = 0xFFF3F6FC.toInt()) =
             TextView(this).apply {
                 this.text = text
                 textSize = size
-                setTextColor(0xFFFFFFFF.toInt())
-                setPadding(0, 10, 0, 10)
+                setTextColor(color)
+                setPadding(0, dp(6), 0, dp(6))
             }
 
-        fun button(text: String, action: () -> Unit) {
-            root.addView(Button(this).apply {
-                this.text = text
-                setOnClickListener { action() }
+        fun card(title: String, vararg views: android.view.View): LinearLayout {
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(13), dp(16), dp(15))
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(0xFF202849.toInt(), 0xFF141B35.toInt())
+                ).apply {
+                    cornerRadius = dp(22).toFloat()
+                    setStroke(dp(1), 0x557F8DCE)
+                }
+            }
+            box.addView(label(title, 17f, 0xFF45E3C8.toInt()))
+            views.forEach { box.addView(it) }
+            return box
+        }
+
+        fun action(parent: LinearLayout, title: String, run: () -> Unit) {
+            val button = TextView(this).apply {
+                text = title
+                gravity = Gravity.CENTER
+                textSize = 14f
+                setTextColor(0xFF101426.toInt())
+                setPadding(dp(10), dp(13), dp(10), dp(13))
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(0xFF45E3C8.toInt(), 0xFF9A8CFF.toInt())
+                ).apply { cornerRadius = dp(15).toFloat() }
+                setOnClickListener { run() }
+            }
+            parent.addView(button, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(8)
             })
         }
 
-        root.addView(label("GRAG | دستیار روزانه", 23f))
-        root.addView(label("پرسش آفلاین، یادآوری، کارهای روزانه و جست‌وجوی آنلاین"))
+        fun styledInput(hintText: String, multiline: Boolean = false) =
+            EditText(this).apply {
+                hint = hintText
+                textSize = 14f
+                setTextColor(0xFFF3F6FC.toInt())
+                setHintTextColor(0xFFA5B1CC.toInt())
+                setPadding(dp(13), dp(11), dp(13), dp(11))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFF0D142A.toInt())
+                    cornerRadius = dp(14).toFloat()
+                    setStroke(dp(1), 0x557F8DCE)
+                }
+                setSingleLine(!multiline)
+                if (multiline) minLines = 2
+            }
 
-        query = EditText(this).apply {
-            hint = "سؤالت یا عنوان کار را بنویس..."
-            setTextColor(0xFFFFFFFF.toInt())
-            setHintTextColor(0xFFAAAAAA.toInt())
-            setSingleLine(false)
-            minLines = 2
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(18), dp(20), dp(18), dp(26))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFF0B1022.toInt(), 0xFF151D3B.toInt(), 0xFF0A1022.toInt())
+            )
         }
-        root.addView(query)
 
-        answerView = label("پاسخ دستیار اینجا نمایش داده می‌شود.")
-        root.addView(answerView)
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(18), dp(16), dp(18))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF34336D.toInt(), 0xFF172D49.toInt(), 0xFF123C46.toInt())
+            ).apply {
+                cornerRadius = dp(26).toFloat()
+                setStroke(dp(1), 0x668D9BFF)
+            }
+        }
+        hero.addView(MascotView(this), LinearLayout.LayoutParams(dp(92), dp(92)))
+        hero.addView(label("GRAG", 26f, 0xFFFFFFFF.toInt()).apply {
+            gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        hero.addView(label("دستیار هوشمند روزانه", 15f, 0xFFD4DDF5.toInt()).apply {
+            gravity = Gravity.CENTER
+        })
+        hero.addView(label("سؤال بپرس، برنامه‌ریزی کن و کارهایت را مدیریت کن.", 12f, 0xFFA5B1CC.toInt()).apply {
+            gravity = Gravity.CENTER
+        })
+        root.addView(hero)
 
-        button("پاسخ آفلاین") { answerOffline() }
-        button("خواندن پاسخ با صدا") {
+        query = styledInput("سؤالت یا عنوان کارت را اینجا بنویس...", true)
+        answerView = label("سلام! آماده‌ام کمکت کنم.")
+        val ask = card("گفت‌وگو با GRAG", query, answerView)
+        action(ask, "پاسخ آفلاین") { answerOffline() }
+        action(ask, "جست‌وجوی آنلاین") { searchOnline() }
+        root.addView(ask, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+
+        val voice = card("دستیار صوتی",
+            label("با صدایت با GRAG صحبت کن یا پاسخ را بشنو.", 13f))
+        action(voice, "🎙 شروع گفت‌وگو") { startVoice() }
+        action(voice, "🔊 خواندن پاسخ") {
             tts?.speak(answerView.text.toString(), TextToSpeech.QUEUE_FLUSH, null, "grag_answer")
         }
-        button("ورودی صوتی") { startVoice() }
-        button("جست‌وجوی آنلاین در مرورگر") { searchOnline() }
+        root.addView(voice, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
 
-        root.addView(label("کارهای من", 20f))
-        button("ثبت کار") { addTask() }
-        tasksView = label("")
-        root.addView(tasksView)
+        tasksView = label("هنوز کاری ثبت نشده.")
+        val tasks = card("کارهای من", tasksView)
+        action(tasks, "＋ ثبت کار جدید") { addTask() }
+        root.addView(tasks, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         refreshTasks()
 
-        root.addView(label("یادآوری", 20f))
-        val minutes = EditText(this).apply {
-            hint = "چند دقیقه دیگر؟ مثلا 30"
+        val minutes = styledInput("چند دقیقه دیگر؟ مثلاً ۳۰").apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            setTextColor(0xFFFFFFFF.toInt())
         }
-        root.addView(minutes)
-        button("تنظیم یادآوری") {
+        val reminder = card("یادآوری",
+            label("برای کارها و قرارهایت یادآور تنظیم کن.", 13f), minutes)
+        action(reminder, "تنظیم یادآوری") {
             val value = minutes.text.toString().toLongOrNull()
             if (value == null || value < 1) {
                 answerView.text = "لطفاً تعداد دقیقه معتبر وارد کن."
@@ -107,9 +176,20 @@ class DailyAssistantActivity : ComponentActivity() {
                 scheduleReminder(value, query.text.toString().ifBlank { "یادآوری GRAG" })
             }
         }
+        root.addView(reminder, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
 
-        button("بستن دستیار") { finish() }
-        setContentView(ScrollView(this).apply { addView(root) })
+        val close = label("بستن دستیار", 13f, 0xFFA5B1CC.toInt()).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(18), 0, dp(12))
+            setOnClickListener { finish() }
+        }
+        root.addView(close)
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            addView(root)
+        })
+
     }
 
     private fun answerOffline() {

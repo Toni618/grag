@@ -17,7 +17,7 @@ import com.aegis.shield.daily.DailyAssistantActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,11 +86,13 @@ fun VeroApp(shared: String?, openDailyAssistant: () -> Unit) {
                 Role.CHILD -> ChildScreen(reset)
                 else -> RoleScreen { picked -> prefs.role = picked; role = picked }
             }
-            FloatingActionButton(
+            ExtendedFloatingActionButton(
                 onClick = openDailyAssistant,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)
+                modifier = Modifier.align(Alignment.BottomEnd).padding(18.dp),
+                containerColor = com.aegis.shield.ui.theme.Mint,
+                contentColor = com.aegis.shield.ui.theme.InkBg
             ) {
-                Text("دستیار")
+                Text("دستیار هوشمند  ✦")
             }
         }
     }
