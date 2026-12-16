@@ -13,6 +13,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import com.aegis.shield.daily.DailyAssistantActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.aegis.shield.billing.License
 import com.aegis.shield.billing.MyketBilling
 import com.aegis.shield.data.Bus
@@ -39,14 +48,18 @@ class MainActivity : ComponentActivity() {
         val shared = if (intent?.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT) else null
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                AegisTheme { VeroApp(shared) }
+                AegisTheme {
+                    VeroApp(shared) {
+                        startActivity(Intent(this@MainActivity, DailyAssistantActivity::class.java))
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-fun VeroApp(shared: String?) {
+fun VeroApp(shared: String?, openDailyAssistant: () -> Unit) {
     val ctx = LocalContext.current
     val prefs = remember { Prefs.get(ctx) }
     var role by remember { mutableStateOf(prefs.role) }
@@ -66,11 +79,19 @@ fun VeroApp(shared: String?) {
     if (role != Role.NONE && !licensed) {
         PaywallScreen()
     } else {
-        when (role) {
-            Role.CITIZEN -> CitizenScreen(shared, reset)
-            Role.PARENT -> ParentScreen(reset)
-            Role.CHILD -> ChildScreen(reset)
-            else -> RoleScreen { picked -> prefs.role = picked; role = picked }
+        Box(Modifier.fillMaxSize()) {
+            when (role) {
+                Role.CITIZEN -> CitizenScreen(shared, reset)
+                Role.PARENT -> ParentScreen(reset)
+                Role.CHILD -> ChildScreen(reset)
+                else -> RoleScreen { picked -> prefs.role = picked; role = picked }
+            }
+            FloatingActionButton(
+                onClick = openDailyAssistant,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)
+            ) {
+                Text("دستیار")
+            }
         }
     }
 }
