@@ -65,6 +65,11 @@ class Prefs private constructor(ctx: Context) {
         get() = sp.getBoolean("childActive", false)
         set(v) { sp.edit().putBoolean("childActive", v).apply() }
 
+    /** Child side: parent-code unlock window for settings (epoch millis). */
+    var unlockUntil: Long
+        get() = sp.getLong("unlockUntil", 0L)
+        set(v) { sp.edit().putLong("unlockUntil", v).apply() }
+
     /** Parent side: one secret per child. */
     var secrets: Set<String>
         get() = sp.getStringSet("secrets", emptySet()) ?: emptySet()

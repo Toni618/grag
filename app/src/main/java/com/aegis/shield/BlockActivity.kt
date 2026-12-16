@@ -42,7 +42,10 @@ class BlockActivity : ComponentActivity() {
                         ) {
                             GlassCard(tint = if (child) Sky else Mint) {
                                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(msg.emoji, fontSize = 52.sp)
+                                    androidx.compose.ui.viewinterop.AndroidView(
+                                        factory = { c -> com.aegis.shield.ui.MascotView(c).also { it.mood = com.aegis.shield.ui.MascotMood.STOP } },
+                                        modifier = Modifier.size(150.dp)
+                                    )
                                     Spacer(Modifier.height(10.dp))
                                     Text(msg.title, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                                     Spacer(Modifier.height(10.dp))

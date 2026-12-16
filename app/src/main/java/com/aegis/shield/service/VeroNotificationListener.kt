@@ -3,11 +3,11 @@ package com.aegis.shield.service
 import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.aegis.shield.billing.License
 import com.aegis.shield.data.Prefs
 import com.aegis.shield.data.Role
 import com.aegis.shield.engine.Category
 import com.aegis.shield.engine.ContentGuard
-import com.aegis.shield.engine.Copy
 import com.aegis.shield.engine.GuardActions
 import com.aegis.shield.engine.Source
 
@@ -19,6 +19,7 @@ class VeroNotificationListener : NotificationListenerService() {
         if (sbn == null || sbn.packageName == packageName) return
         val role = Prefs.get(this).role
         if (role != Role.CHILD && role != Role.CITIZEN) return
+        if (!License.active(this)) return
         val ex = sbn.notification?.extras ?: return
         val text = listOfNotNull(
             ex.getCharSequence(Notification.EXTRA_TITLE),
@@ -38,7 +39,11 @@ class VeroNotificationListener : NotificationListenerService() {
         seen[key] = now
 
         GuardActions.handle(this, v, GuardActions.appLabel(this, sbn.packageName), false)
-        val msg = Copy.forRole(role == Role.CHILD, v.category)
-        AlertNotifier.alert(this, (now % 100000).toInt() + 1000, msg.emoji + " " + msg.title, msg.body)
+        GuardActions.advise(this, v, role == Role.CHILD)
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        GuardActions.tamper(this, "نگهبان پیام‌ها خاموش شد")
     }
 }

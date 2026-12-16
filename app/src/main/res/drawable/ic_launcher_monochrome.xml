@@ -4,7 +4,16 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:fillColor="#FF000000"
-        android:fillType="evenOdd"
-        android:pathData="M54,24 L78,34 V54 C78,70 67.5,83 54,88 C40.5,83 30,70 30,54 V34 Z M40,44 L54,68 L68,44 L63,44 L54,59 L45,44 Z" />
+    <path
+        android:pathData="M63,50 A13,13 0 1,1 37,50 A13,13 0 1,1 63,50"
+        android:strokeWidth="7.5"
+        android:strokeColor="#FF000000"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M63,37 L63,66 C63,77 55,83 45,83 C40,83 36,82 33,80"
+        android:strokeWidth="7.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeColor="#FF000000"
+        android:fillColor="#00000000" />
 </vector>

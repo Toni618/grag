@@ -11,7 +11,11 @@ enum class Category(val fa: String) {
     SCAM("کلاهبرداری مالی"),
     SEXTORTION("اخاذی جنسی"),
     GROOMING("درخواست مشکوک غریبه"),
-    LINKED("اتصال به والد")
+    LINKED("اتصال به والد"),
+    TAMPER("تلاش برای غیرفعال‌سازی"),
+    WELLBEING("نیاز به حمایت"),
+    PAYMENT("پرداخت"),
+    REPORT("گزارش شبانه")
 }
 
 data class GuardVerdict(
@@ -45,6 +49,15 @@ object ContentGuard {
     private val ADULT_QUERY = listOf("porn", "xxx", "nude", "hentai", "سکس", "پورن", "فیلم سوپر", "عکس برهنه")
     private val GAMBLING_QUERY = listOf("شرط بندی", "کازینو", "سایت بت", "بازی انفجار", "casino", "betting")
 
+    private val WELLBEING_TERMS = listOf(
+        "خودکشی", "خودزنی", "میخوام بمیرم", "می خوام بمیرم", "نمیخوام زنده باشم",
+        "kill myself", "suicide", "want to die", "self harm"
+    )
+    private val PAY_WORDS = listOf(
+        "تایید پرداخت", "تأیید پرداخت", "پرداخت نهایی", "پرداخت و ثبت", "تایید و پرداخت",
+        "pay now", "confirm payment", "place order", "complete purchase"
+    )
+
     private val SEXTORTION_STRONG = listOf(
         "عکس هات رو منتشر", "عکس هات رو پخش", "عکستو پخش", "عکستو منتشر", "فیلمتو پخش",
         "فیلمت رو پخش", "اگه پول ندی", "اگر پول ندی", "اگه پول نفرستی", "فیلم خصوصیت",
@@ -75,6 +88,17 @@ object ContentGuard {
         return s.removePrefix("www.")
     }
 
+    /** Detects a payment-confirmation screen from short on-screen texts. */
+    fun evaluatePayment(texts: List<String>): GuardVerdict {
+        for (t in texts) {
+            val l = norm(t)
+            if (l.length < 60 && PAY_WORDS.any { l.contains(it) }) {
+                return GuardVerdict(Category.PAYMENT, 70, null, listOf("صفحه تایید پرداخت"))
+            }
+        }
+        return NONE_VERDICT
+    }
+
     fun evaluate(raw: String, source: Source): GuardVerdict {
         val text = raw.trim().take(600)
         if (text.length < 4) return NONE_VERDICT
@@ -100,6 +124,10 @@ object ContentGuard {
             if (GAMBLING_QUERY.any { lower.contains(it) }) {
                 consider(Category.GAMBLING, 78, hosts.firstOrNull(), "جستجوی قمار")
             }
+        }
+
+        if (source == Source.SCREEN && WELLBEING_TERMS.any { lower.contains(it) }) {
+            consider(Category.WELLBEING, 85, null, "نشانه‌ی ناراحتی عمیق در جستجو")
         }
 
         if (urls.isNotEmpty() || source == Source.MESSAGE) {
@@ -156,6 +184,18 @@ object Copy {
             "💛", "این آدم مشکوک است",
             "کسی که می‌گوید «به کسی نگو» یا عکس خصوصی می‌خواهد، امن نیست. جواب نده و به والدینت بگو. آن‌ها هم باخبر شدند."
         )
+        Category.TAMPER -> Msg(
+            "🔒", "این بخش قفل است",
+            "برای تغییر این تنظیمات کد والد لازم است. اگر کاری داری، از پدر یا مادرت بخواه."
+        )
+        Category.WELLBEING -> Msg(
+            "💜", "حواسم به تو هست",
+            "اگر حالت خوب نیست، با یک نفر که بهش اعتماد داری حرف بزن. در ایران اورژانس اجتماعی ۱۲۳ است. تنها نیستی؛ والدینت هم باخبر شدند تا کنارت باشند."
+        )
+        Category.PAYMENT -> Msg(
+            "💸", "یک لحظه صبر کن",
+            "قبل از پرداخت، با پدر یا مادرت هماهنگ کن. آن‌ها هم باخبر شدند."
+        )
         else -> Msg("🛡️", "grag مراقب است", "همه‌چیز در جریان است.")
     }
 
@@ -175,6 +215,22 @@ object Copy {
         Category.GROOMING -> Msg(
             "💛", "درخواست مشکوک",
             "این پیام الگوی فریب یا سوءاستفاده دارد. جواب ندهید و اگر کودکی در میان است، به والدینش خبر بدهید."
+        )
+        Category.ADULT -> Msg(
+            "🌿", "یک لحظه صبر کن",
+            "انتخاب با خودت است، ولی از خودت بپرس: این کار الان واقعاً به نفعم است؟ اگر عادت شده، یک نفس عمیق بکش و سراغ یک کار دیگر برو."
+        )
+        Category.GAMBLING -> Msg(
+            "🎲", "قمار؟ بگذار نصیحتت کنم",
+            "بیشتر آدم‌ها در قمار می‌بازند و بردهای کوچک آدم را می‌کشاند. قبل از هر پرداخت، یک ساعت صبر کن."
+        )
+        Category.WELLBEING -> Msg(
+            "💜", "حواسم به تو هست",
+            "اگر حالت خوب نیست، با یک نفر که بهش اعتماد داری حرف بزن. در ایران اورژانس اجتماعی ۱۲۳ است. تنها نیستی."
+        )
+        Category.PAYMENT -> Msg(
+            "💸", "قبل از پرداخت، یک نفس",
+            "مبلغ و فروشنده درست است؟ اگر کسی عجله‌ات می‌دهد یا رمز دوم می‌خواهد، پرداخت نکن."
         )
         else -> Msg("🛡️", "grag مراقب است", "همه‌چیز در جریان است.")
     }

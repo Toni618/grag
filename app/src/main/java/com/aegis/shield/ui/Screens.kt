@@ -132,16 +132,20 @@ private fun RoleCard(title: String, desc: String, icon: androidx.compose.ui.grap
 // ------------------------------------------------------------------ protection status
 
 @Composable
-fun ProtectionCard(color: Color, full: Boolean = true) {
+fun ProtectionCard(color: Color, full: Boolean = true, child: Boolean = false) {
     val ctx = LocalContext.current
     var a11y by remember { mutableStateOf(false) }
     var lst by remember { mutableStateOf(false) }
     var bat by remember { mutableStateOf(false) }
+    var usg by remember { mutableStateOf(false) }
+    var adm by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (true) {
             a11y = Perms.accessibility(ctx)
             lst = Perms.listener(ctx)
             bat = Perms.battery(ctx)
+            usg = Perms.usage(ctx)
+            adm = Perms.deviceAdmin(ctx)
             delay(1200)
         }
     }
@@ -153,6 +157,10 @@ fun ProtectionCard(color: Color, full: Boolean = true) {
             StatusRow("نگهبان پیام‌های دریافتی", lst) { Perms.openListener(ctx) }
         }
         StatusRow("کار همیشگی در پس‌زمینه", bat) { Perms.requestBattery(ctx) }
+        if (child) {
+            StatusRow("آمار مصرف برنامه‌ها (برای گزارش شبانه)", usg) { Perms.openUsage(ctx) }
+            StatusRow("قفل حذف برنامه (مدیر دستگاه)", adm) { Perms.requestAdmin(ctx) }
+        }
     }
 }
 
@@ -203,7 +211,7 @@ private fun Cursor() {
 @Composable
 fun AgentTerminal(events: List<GuardEvent>, role: String) {
     val shape = RoundedCornerShape(22.dp)
-    val lines = events.filter { it.category != "LINKED" }.take(4).reversed()
+    val lines = events.filter { it.category != "LINKED" && it.category != "REPORT" }.take(4).reversed()
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(
             Modifier.fillMaxWidth().clip(shape).background(Color(0x990A0D1C))
@@ -240,7 +248,7 @@ fun FeedList(events: List<GuardEvent>, title: String = "آخرین رخداده�
         if (events.isEmpty()) {
             Text("هنوز رخداد خطرناکی ثبت نشده. عالیه 🌿", color = TextSecondary, fontSize = 13.sp)
         }
-        events.take(12).forEach { e ->
+        events.filter { it.category != "REPORT" }.take(12).forEach { e ->
             val c = catOf(e.category)
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -273,6 +281,8 @@ fun CitizenScreen(shared: String?, onSwitch: () -> Unit) {
 
     Page(Mint) {
         ScreenHeader("شهروند", "محافظ شخصی شما، همیشه بیدار", Icons.Rounded.VerifiedUser, Mint)
+        LicenseBanner()
+        MascotCompanion(Role.CITIZEN, events)
         ProtectionCard(Mint)
         AgentTerminal(events, Role.CITIZEN)
         GlassCard(tint = Mint) {
@@ -302,6 +312,7 @@ fun CitizenScreen(shared: String?, onSwitch: () -> Unit) {
                 }
             }
         }
+        DecisionCard()
         FeedList(events)
         SmallLink("تغییر نقش", onSwitch)
     }
@@ -322,6 +333,8 @@ fun ParentScreen(onSwitch: () -> Unit) {
 
     Page(Violet) {
         ScreenHeader("والد", "هشدارهای فرزندتان، مستقیم و بدون سرور", Icons.Rounded.SupervisorAccount, Violet)
+        LicenseBanner()
+        MascotCompanion(Role.PARENT, events)
         if (!smsOk) {
             GlassCard(tint = Amber) {
                 Text("برای دریافت هشدار، اجازه خواندن پیامک لازم است.", color = TextPrimary, fontSize = 14.sp)
@@ -360,6 +373,7 @@ fun ParentScreen(onSwitch: () -> Unit) {
                 }
             }
         }
+        ReportCard(events)
         AgentTerminal(events, Role.PARENT)
         FeedList(events, "گزارش فرزندان")
         SmallLink("تغییر نقش", onSwitch)
@@ -388,6 +402,7 @@ fun ChildScreen(onSwitch: () -> Unit) {
         prefs.parentPhone = phone.filter { it.isDigit() || it == '+' }
         prefs.pairSecret = Prefs.normalizeCode(code)
         prefs.childActive = true
+        prefs.unlockUntil = System.currentTimeMillis() + 10 * 60_000L
         active = true
         GuardActions.hello(ctx)
         GuardForegroundService.start(ctx)
@@ -400,6 +415,8 @@ fun ChildScreen(onSwitch: () -> Unit) {
 
     Page(Sky) {
         ScreenHeader("فرزند", "همراهی که مراقب توست", Icons.Rounded.ChildCare, Sky)
+        LicenseBanner()
+        MascotCompanion(Role.CHILD, events)
         if (!active) {
             GlassCard(tint = Sky) {
                 Text("اتصال به والدین", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -414,7 +431,7 @@ fun ChildScreen(onSwitch: () -> Unit) {
                 Text("چه چیزی دیده می‌شود؟ (شفاف)", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "grag فقط روی همین گوشی کار می‌کند و اجازه اینترنت ندارد. اگر چیزی ناامن دیده شود، فقط «نوع مورد، نام سایت یا برنامه و زمان» با پیامک به والدینت می‌رسد؛ متن پیام‌ها و عکس‌هایت فرستاده نمی‌شود. یک اعلان همیشگی هم نشان می‌دهد grag فعال است.",
+                    "grag فقط روی همین گوشی کار می‌کند و اجازه اینترنت ندارد. اگر چیزی ناامن دیده شود، «نوع مورد، نام سایت یا برنامه و زمان» با پیامک به والدینت می‌رسد. هر شب ساعت ۲۱:۳۰ هم یک گزارش کوتاه از «زمان استفاده از برنامه‌ها و تعداد رخدادها» برای والدینت می‌رود. متن پیام‌ها و عکس‌هایت هرگز فرستاده نمی‌شود. بدون کد والد نمی‌شود برنامه را حذف یا خاموش کرد و هر تلاشی به والدینت خبر داده می‌شود. یک اعلان همیشگی هم نشان می‌دهد برنامه فعال است.",
                     color = TextSecondary, fontSize = 13.sp, lineHeight = 20.sp
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -437,8 +454,9 @@ fun ChildScreen(onSwitch: () -> Unit) {
                     }
                 }
             }
-            ProtectionCard(Sky)
+            ProtectionCard(Sky, true, true)
             AgentTerminal(events, Role.CHILD)
+            GlassButton("ارسال گزارش امروز به والد", Sky) { GuardActions.sendReport(ctx) }
             FeedList(events, "اتفاقات امروز")
             if (!unlock) {
                 SmallLink("تغییر نقش (نیاز به کد والد)") { unlock = true }

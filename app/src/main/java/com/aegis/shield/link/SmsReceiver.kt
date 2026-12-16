@@ -24,6 +24,10 @@ class SmsReceiver : BroadcastReceiver() {
         val cat = try { Category.valueOf(ev.category) } catch (e: Exception) { Category.NONE }
         if (cat == Category.LINKED) {
             AlertNotifier.alert(ctx, 3000, "«${ev.who}» به شما وصل شد", "از این پس هشدارهای ایمنی او این‌جا می‌رسد.")
+        } else if (cat == Category.REPORT) {
+            AlertNotifier.alert(ctx, 3100, "گزارش شبانه‌ی «${ev.who}»", ev.detail.replace("؛", "\n"))
+        } else if (cat == Category.TAMPER) {
+            AlertNotifier.alert(ctx, (ev.time % 100000).toInt() + 4000, "⚠️ «${ev.who}» — تلاش برای غیرفعال‌سازی", ev.detail)
         } else {
             val what = if (ev.blocked) "مسدود شد" else "هشدار داده شد"
             AlertNotifier.alert(

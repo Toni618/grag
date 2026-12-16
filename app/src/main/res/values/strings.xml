@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">grag</string>
-    <string name="a11y_description">grag برای محافظت از شما، نشانی سایت‌ها و عبارت‌های جستجو را فقط روی همین گوشی بررسی می‌کند. grag اجازه اینترنت ندارد و هیچ‌چیز را به سرور نمی‌فرستد.</string>
+    <string name="a11y_description">این برنامه برای محافظت از شما، نشانی سایت‌ها و عبارت‌های جستجو را فقط روی همین گوشی بررسی می‌کند و چیزی را به اینترنت نمی‌فرستد.</string>
+    <string name="admin_description">با فعال بودن این گزینه، حذف یا غیرفعال‌سازی برنامه بدون باخبر شدن والدین ممکن نیست.</string>
 </resources>

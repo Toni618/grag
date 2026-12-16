@@ -1,9 +1,15 @@
 package com.aegis.shield.ui.theme
 
+import android.graphics.Typeface
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 
 val InkBg = Color(0xFF0B1022)
 val Violet = Color(0xFF9A8CFF)
@@ -29,5 +35,16 @@ private val VeroDarkScheme = darkColorScheme(
 
 @Composable
 fun AegisTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = VeroDarkScheme, content = content)
+    val ctx = LocalContext.current
+    // The CI build downloads Vazirmatn into assets/fonts/app.ttf. Without it the system font is used.
+    val family = remember {
+        try {
+            FontFamily(Typeface.createFromAsset(ctx.assets, "fonts/app.ttf"))
+        } catch (e: Exception) {
+            FontFamily.Default
+        }
+    }
+    MaterialTheme(colorScheme = VeroDarkScheme) {
+        ProvideTextStyle(TextStyle(fontFamily = family)) { content() }
+    }
 }

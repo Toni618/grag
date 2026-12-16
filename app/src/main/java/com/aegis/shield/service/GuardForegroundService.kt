@@ -7,8 +7,12 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.content.ContextCompat
+import com.aegis.shield.billing.License
+import com.aegis.shield.data.Prefs
+import com.aegis.shield.data.Role
+import com.aegis.shield.engine.GuardActions
 
-/** Keeps Vero alive and visible (persistent notification) so protection is always on. */
+/** Keeps the guard alive and visible (persistent notification) so protection is always on. */
 class GuardForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -23,6 +27,11 @@ class GuardForegroundService : Service() {
             }
         } catch (e: Exception) {
             stopSelf()
+        }
+        val p = Prefs.get(this)
+        if (p.role == Role.CHILD && p.childActive) {
+            ReportScheduler.schedule(this)
+            if (!License.active(this)) GuardActions.tamper(this, "اشتراک به پایان رسید و محافظ متوقف است")
         }
         return START_STICKY
     }

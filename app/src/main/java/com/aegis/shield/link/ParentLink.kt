@@ -17,7 +17,7 @@ import javax.crypto.spec.SecretKeySpec
 object ParentLink {
     private const val MAGIC = "VERO1"
 
-    private fun clean(s: String) = s.replace("|", "/").replace("\n", " ").take(60)
+    private fun clean(s: String, n: Int = 60) = s.replace("|", "/").replace("\n", " ").take(n)
 
     private fun mac(secret: String, body: String): String {
         val m = Mac.getInstance("HmacSHA256")
@@ -27,10 +27,10 @@ object ParentLink {
 
     fun encode(
         secret: String, type: String, child: String, category: String,
-        detail: String, app: String, blocked: Boolean, ts: Long
+        detail: String, app: String, blocked: Boolean, ts: Long, maxDetail: Int = 60
     ): String {
         val body = listOf(
-            MAGIC, type, clean(child), category, clean(detail), clean(app),
+            MAGIC, type, clean(child), category, clean(detail, maxDetail), clean(app),
             if (blocked) "1" else "0", ts.toString()
         ).joinToString("|")
         return body + "|" + mac(secret, body)

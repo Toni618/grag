@@ -1,4 +1,4 @@
-name: Build & Publish Vero APK Release
+name: Build & Publish grag APK Release
 
 on:
   push:
@@ -39,17 +39,27 @@ jobs:
           yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
+      - name: Download app font (optional)
+        continue-on-error: true
+        run: |
+          mkdir -p app/src/main/assets/fonts
+          curl -fsSL -o app/src/main/assets/fonts/app.ttf \
+            "https://github.com/rastikerdar/vazirmatn/raw/master/fonts/ttf/Vazirmatn-Regular.ttf" || rm -f app/src/main/assets/fonts/app.ttf
+
       - name: Build Signed Release APK
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
           set -e
           rm -f app/release-keystore.jks
-          keytool -genkeypair -v \
-            -keystore app/release-keystore.jks \
-            -alias aegis_key \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass aegis2026shield \
-            -keypass aegis2026shield \
-            -dname "CN=grag, OU=Mobile, O=grag, L=Global, S=Tech, C=US"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > app/release-keystore.jks
+          else
+            echo "::error::KEYSTORE_B64 secret is missing. Release cancelled."
+            exit 1
+          fi
+          test -s app/release-keystore.jks
+          keytool -list -keystore app/release-keystore.jks -storepass aegis2026shield -alias aegis_key >/dev/null
           gradle assembleRelease --no-daemon --max-workers=2
           mkdir -p dist
           APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
@@ -61,7 +71,7 @@ jobs:
         with:
           tag_name: v2.${{ github.run_number }}
           name: "grag v2.${{ github.run_number }}"
-          body: "Vero ۲: محافظ همیشگی با سه بخش شهروند، والد و فرزند. بدون سرور."
+          body: "grag: محافظ همیشگی با سه بخش شهروند، والد و فرزند. بدون سرور."
           files: dist/grag-v2.${{ github.run_number }}.apk
           draft: false
           prerelease: false
