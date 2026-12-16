@@ -251,6 +251,7 @@ class MascotOverlay(private val svc: AccessibilityService) {
 
     private val hideMessage = Runnable {
         bubble?.visibility = View.GONE
+        robot?.mood = MascotMood.HAPPY
     }
 
     fun remove() {
