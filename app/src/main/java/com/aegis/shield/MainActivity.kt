@@ -92,7 +92,7 @@ fun VeroApp(shared: String?, openDailyAssistant: () -> Unit) {
                 containerColor = com.aegis.shield.ui.theme.Mint,
                 contentColor = com.aegis.shield.ui.theme.InkBg
             ) {
-                Text("دستیار هوشمند  ✦")
+                Text("تصمیم‌یار GRAG  ✦")
             }
         }
     }

@@ -1,5 +1,7 @@
 package com.aegis.shield.ui
 
+import com.aegis.shield.engine.DecisionSupport
+
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import org.json.JSONArray
@@ -251,7 +253,7 @@ class MascotOverlay(private val svc: AccessibilityService) {
             }
         }
 
-        return "این سؤال به اطلاعات بیشتری نیاز دارد. می‌توانم آفلاین ساعت، تاریخ، محاسبات و کارهایت را مدیریت کنم. برای جست‌وجوی اینترنتی از دکمه جست‌وجو استفاده کن."
+        return DecisionSupport.answer(q)
     }
 
     private fun searchOnline() {
@@ -326,7 +328,7 @@ class MascotOverlay(private val svc: AccessibilityService) {
         }
 
         val heading = TextView(svc).apply {
-            text = "GRAG  ✦  دستیار کوچک"
+            text = "GRAG  ✦  تصمیم‌یار"
             textSize = 16f
             setTextColor(Color.rgb(69, 227, 200))
             setPadding(0, 0, 0, dp(8))
@@ -334,7 +336,7 @@ class MascotOverlay(private val svc: AccessibilityService) {
         panel.addView(heading)
 
         val reply = TextView(svc).apply {
-            text = "سلام! همین‌جا از من سؤال بپرس."
+            text = "برای بررسی یک تصمیم، موضوعت را همین‌جا بنویس."
             textSize = 13f
             setTextColor(Color.WHITE)
             setPadding(dp(10), dp(9), dp(10), dp(9))
@@ -492,7 +494,9 @@ class MascotOverlay(private val svc: AccessibilityService) {
             bubble?.text = text
             bubble?.visibility = View.VISIBLE
             handler.removeCallbacks(hideMessage)
-            if (durationMs > 0L) handler.postDelayed(hideMessage, durationMs)
+            val safeDuration = if (durationMs <= 0L) 5000L
+                else durationMs.coerceAtMost(15000L)
+            handler.postDelayed(hideMessage, safeDuration)
         }
     }
 

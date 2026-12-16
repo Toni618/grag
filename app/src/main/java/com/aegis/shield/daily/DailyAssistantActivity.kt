@@ -1,5 +1,7 @@
 package com.aegis.shield.daily
 
+import com.aegis.shield.engine.DecisionSupport
+
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationChannel
@@ -134,22 +136,22 @@ class DailyAssistantActivity : ComponentActivity() {
             gravity = Gravity.CENTER
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
-        hero.addView(label("دستیار هوشمند روزانه", 15f, 0xFFD4DDF5.toInt()).apply {
+        hero.addView(label("تصمیم‌یار هوشمند GRAG", 15f, 0xFFD4DDF5.toInt()).apply {
             gravity = Gravity.CENTER
         })
-        hero.addView(label("سؤال بپرس، برنامه‌ریزی کن و کارهایت را مدیریت کن.", 12f, 0xFFA5B1CC.toInt()).apply {
+        hero.addView(label("گزینه‌ها را بررسی کن، ریسک‌ها را بسنج و آگاهانه تصمیم بگیر.", 12f, 0xFFA5B1CC.toInt()).apply {
             gravity = Gravity.CENTER
         })
         root.addView(hero)
 
         query = styledInput("سؤالت یا عنوان کارت را اینجا بنویس...", true)
         answerView = label("سلام! آماده‌ام کمکت کنم.")
-        val ask = card("گفت‌وگو با GRAG", query, answerView)
+        val ask = card("تحلیل و پشتیبانی تصمیم", query, answerView)
         action(ask, "پاسخ آفلاین") { answerOffline() }
         action(ask, "جست‌وجوی آنلاین") { searchOnline() }
         root.addView(ask, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
 
-        val voice = card("دستیار صوتی",
+        val voice = card("ورودی و خروجی صوتی",
             label("با صدایت با GRAG صحبت کن یا پاسخ را بشنو.", 13f))
         action(voice, "🎙 شروع گفت‌وگو") { startVoice() }
         action(voice, "🔊 خواندن پاسخ") {
@@ -221,7 +223,7 @@ class DailyAssistantActivity : ComponentActivity() {
                         else -> "این پرسش در حالت آفلاین پشتیبانی نمی‌شود."
                     }
                 } else {
-                    "در حالت آفلاین می‌توانم ساعت، تاریخ، محاسبات ساده و کارهای ثبت‌شده را مدیریت کنم. برای اطلاعات دیگر از جست‌وجوی آنلاین استفاده کن."
+                    DecisionSupport.answer(q)
                 }
             }
         }
