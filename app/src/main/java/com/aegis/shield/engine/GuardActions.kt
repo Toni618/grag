@@ -19,6 +19,7 @@ object GuardActions {
         Role.CHILD -> c != Category.NONE && c != Category.LINKED && c != Category.REPORT && c != Category.TAMPER
         Role.CITIZEN -> c == Category.PHISHING || c == Category.SCAM || c == Category.SEXTORTION ||
             c == Category.GROOMING || c == Category.ADULT || c == Category.GAMBLING ||
+            c == Category.MALWARE || c == Category.INVESTMENT ||
             c == Category.WELLBEING || c == Category.PAYMENT
         else -> false
     }
@@ -28,8 +29,19 @@ object GuardActions {
         val c = v.category
         return when (role) {
             Role.CHILD -> ((c == Category.ADULT || c == Category.GAMBLING) && v.score >= 70) ||
-                ((c == Category.PHISHING || c == Category.SCAM) && v.score >= 85)
-            Role.CITIZEN -> (c == Category.PHISHING || c == Category.SCAM) && v.score >= 85
+                ((c == Category.PHISHING || c == Category.SCAM || c == Category.MALWARE ||
+                    c == Category.INVESTMENT || c == Category.SEXTORTION) && v.score >= 84) ||
+                (c == Category.GROOMING && v.score >= 88)
+            // In citizen mode, block only high-confidence digital/financial abuse.
+            // Notification-only detections can be warned about but cannot cancel another app's action.
+            Role.CITIZEN -> when (c) {
+                Category.PHISHING, Category.SCAM, Category.MALWARE -> v.score >= 88
+                Category.SEXTORTION -> v.score >= 86
+                Category.GROOMING -> v.score >= 88
+                Category.INVESTMENT -> v.score >= 90
+                Category.GAMBLING, Category.ADULT -> v.score >= 94
+                else -> false
+            }
             else -> false
         }
     }
@@ -57,12 +69,13 @@ object GuardActions {
     fun handle(ctx: Context, v: GuardVerdict, app: String, blocked: Boolean) {
         val p = Prefs.get(ctx)
         val now = System.currentTimeMillis()
-        p.addEvent(GuardEvent(now, whoAmI(p), v.category.name, v.host ?: "", app, blocked))
+        val detail = v.host ?: v.reasons.joinToString("، ").take(180)
+        p.addEvent(GuardEvent(now, whoAmI(p), v.category.name, detail, app, blocked))
         val key = v.category.name + ":" + (v.host ?: "") + ":" + app
         val last = lastSent[key]
         if (last == null || now - last > 5 * 60_000L) {
             lastSent[key] = now
-            tellParent(ctx, p, "A", v.category.name, v.host ?: "", app, blocked, now)
+            tellParent(ctx, p, "A", v.category.name, detail, app, blocked, now)
         }
     }
 

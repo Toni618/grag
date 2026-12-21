@@ -102,7 +102,7 @@ fun RoleScreen(onPick: (String) -> Unit) {
         VeroLogo(76)
         Text("grag", color = TextPrimary, fontSize = 40.sp, fontWeight = FontWeight.Bold)
         Text(
-            "محافظ همیشگی، کاملاً روی گوشی خودتان. بدون سرور، بدون اینترنت.",
+            "محافظ محلی روی گوشی شما؛ متن و تصویر صفحه برای تحلیل به سرور GRAG ارسال نمی‌شود.",
             color = TextSecondary, fontSize = 14.sp
         )
         Spacer(Modifier.height(6.dp))
@@ -139,6 +139,8 @@ fun ProtectionCard(color: Color, full: Boolean = true, child: Boolean = false) {
     var bat by remember { mutableStateOf(false) }
     var usg by remember { mutableStateOf(false) }
     var adm by remember { mutableStateOf(false) }
+    var sms by remember { mutableStateOf(ctx.checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED) }
+    val smsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { sms = it }
     LaunchedEffect(Unit) {
         while (true) {
             a11y = Perms.accessibility(ctx)
@@ -153,8 +155,9 @@ fun ProtectionCard(color: Color, full: Boolean = true, child: Boolean = false) {
         Text("وضعیت محافظ", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         if (full) {
-            StatusRow("نگهبان لینک و جستجو", a11y) { Perms.openAccessibility(ctx) }
-            StatusRow("نگهبان پیام‌های دریافتی", lst) { Perms.openListener(ctx) }
+            StatusRow("نگهبان صفحه و متن تصویری (OCR)", a11y) { Perms.openAccessibility(ctx) }
+            StatusRow("نگهبان اعلان‌های پیام‌رسان‌ها", lst) { Perms.openListener(ctx) }
+            StatusRow("بررسی پیامک‌های ورودی", sms) { smsLauncher.launch(Manifest.permission.RECEIVE_SMS) }
         }
         StatusRow("کار همیشگی در پس‌زمینه", bat) { Perms.requestBattery(ctx) }
         if (child) {
@@ -223,9 +226,9 @@ fun AgentTerminal(events: List<GuardEvent>, role: String) {
                 Box(Modifier.size(9.dp).clip(CircleShape).background(Amber))
                 Box(Modifier.size(9.dp).clip(CircleShape).background(Mint))
                 Spacer(Modifier.width(8.dp))
-                Text("vero-agent", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                Text("grag-agent", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
             }
-            TypeLine("› vero agent online [" + (if (role == Role.CHILD) "child" else if (role == Role.PARENT) "parent" else "citizen") + "]", Mint, false)
+            TypeLine("› grag agent online [" + (if (role == Role.CHILD) "child" else if (role == Role.PARENT) "parent" else "citizen") + "]", Mint, false)
             if (lines.isEmpty()) TypeLine("› همه‌چیز آرام است. در حال مراقبت…", TextSecondary, true)
             lines.forEachIndexed { idx, e ->
                 val last = idx == lines.lastIndex
@@ -284,6 +287,13 @@ fun CitizenScreen(shared: String?, onSwitch: () -> Unit) {
         LicenseBanner()
         MascotCompanion(Role.CITIZEN, events)
         ProtectionCard(Mint)
+        GlassCard {
+            Text("حریم خصوصی و محدوده بررسی", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "با فعال‌کردن نگهبان صفحه، GRAG متن قابل‌دسترسی برنامه‌ها و اعلان‌ها را محلی بررسی می‌کند. در Android 11 به بالا ممکن است تقریباً هر ۵٫۵ ثانیه از صفحه‌ی قابل‌مشاهده تصویر موقت بگیرد تا فقط متن فارسی و انگلیسی آن را با OCR بخواند. تصویر و متن کامل ذخیره یا به سرور GRAG فرستاده نمی‌شود. این نسخه صحنه‌های بدون نوشته را تشخیص نمی‌دهد و بعضی برنامه‌ها یا ویدئوهای محافظت‌شده قابل بررسی نیستند.",
+                color = TextSecondary, fontSize = 12.sp, lineHeight = 19.sp
+            )
+        }
         AgentTerminal(events, Role.CITIZEN)
         GlassCard(tint = Mint) {
             Text("بررسی دستی", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -431,7 +441,7 @@ fun ChildScreen(onSwitch: () -> Unit) {
                 Text("چه چیزی دیده می‌شود؟ (شفاف)", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "grag فقط روی همین گوشی کار می‌کند و اجازه اینترنت ندارد. اگر چیزی ناامن دیده شود، «نوع مورد، نام سایت یا برنامه و زمان» با پیامک به والدینت می‌رسد. هر شب ساعت ۲۱:۳۰ هم یک گزارش کوتاه از «زمان استفاده از برنامه‌ها و تعداد رخدادها» برای والدینت می‌رود. متن پیام‌ها و عکس‌هایت هرگز فرستاده نمی‌شود. بدون کد والد نمی‌شود برنامه را حذف یا خاموش کرد و هر تلاشی به والدینت خبر داده می‌شود. یک اعلان همیشگی هم نشان می‌دهد برنامه فعال است.",
+                    "grag روی همین گوشی کار می‌کند و محتوای صفحه را برای پیدا کردن خطر بررسی می‌کند. در اندروید ۱۱ به بالا ممکن است هر چند ثانیه از صفحه‌ی قابل‌مشاهده تصویر موقت بگیرد و متن فارسی و انگلیسی آن را با OCR آفلاین بخواند؛ تصویر و متن کامل ذخیره یا برای والدین ارسال نمی‌شود. فقط نوع هشدار، نام برنامه و زمان رخداد می‌تواند با پیامک گزارش شود. بعضی برنامه‌ها، صفحه‌های امن و ویدئوهای محافظت‌شده اجازه بررسی نمی‌دهند و تشخیص کامل یا قطعی نیست. بدون کد والد نمی‌شود تنظیمات محافظ را تغییر داد و تلاش برای خاموش‌کردنش گزارش می‌شود.",
                     color = TextSecondary, fontSize = 13.sp, lineHeight = 20.sp
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {

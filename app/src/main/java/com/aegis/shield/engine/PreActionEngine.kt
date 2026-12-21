@@ -35,10 +35,12 @@ data class PersonalRule(
 /**
  * Core Pre-Action Inspection Engine:
  * Combines heuristic signal extraction, dark-pattern & financial trap analysis,
- * personal cooling-off guardrails, and an adaptive local collective immune memory.
+ * personal cooling-off guardrails, and a small on-device set of user-feedback tokens.
+ * This is deterministic heuristic analysis, not a trained or collective AI model.
  */
 object PreActionEngine {
 
+    private val memoryLock = Any()
     private val learnedThreatTokens = mutableSetOf(
         "shaparak-verify", "mellat-gift", "ablagh-qazaei", "sana-adl",
         "free-nitro", "wallet-sync", "seed-phrase", "urgent-kyc",
@@ -51,13 +53,20 @@ object PreActionEngine {
 
     private val highRiskKeywords = mapOf(
         "رمز دوم" to "درخواست حساس احراز هویت یا رمز یک‌بارمصرف",
-        "ابلاغیه" to "الگوی رایج پیامک جعلی قضایی / سامانه ثنا",
-        "مسدود" to "ایجاد فوریت مصنوعی برای فریب کلیک سریع",
-        "تمدید خودکار" to "تله اشتراک پنهان و برداشت دوره‌ای",
+        "رمز پویا" to "درخواست کد بانکی حساس؛ کد را به شخص دیگری ندهید",
+        "کد تایید" to "درخواست کد تأیید؛ زمینه و مقصد درخواست را بررسی کنید",
+        "کد ورود" to "درخواست کد ورود حساب",
+        "ابلاغیه" to "عبارت پرتکرار در پیامک‌های جعلی قضایی؛ از مسیر رسمی بررسی کنید",
+        "مسدود" to "ممکن است برای ایجاد فوریت مصنوعی استفاده شده باشد",
+        "تمدید خودکار" to "تله احتمالی اشتراک پنهان و برداشت دوره‌ای",
+        "سود تضمینی" to "وعده سود قطعی، نشانه خطر مالی است",
+        "بدون ریسک" to "ادعای سرمایه‌گذاری بدون ریسک قابل اتکا نیست",
+        "anydesk" to "درخواست کنترل از راه دور؛ در امور بانکی دسترسی ندهید",
+        "teamviewer" to "درخواست کنترل از راه دور؛ هویت درخواست‌کننده را بررسی کنید",
         "auto-renew" to "Hidden recurring subscription trap detected",
-        "seed phrase" to "Critical wallet-drainer signature detected",
+        "seed phrase" to "Critical wallet recovery phrase request detected",
         "verify immediately" to "Artificial urgency social-engineering trigger",
-        "کارت به کارت" to "پرداخت مستقیم بدون ضمانت بازگشت وجه",
+        "کارت به کارت" to "پرداخت مستقیم؛ گیرنده را مستقل راستی‌آزمایی کنید",
         "بیعانه" to "ریسک پرداخت پیش‌فرض بدون تضمین امانی"
     )
 
@@ -65,14 +74,16 @@ object PreActionEngine {
         val tokens = rawInput.lowercase(Locale.ROOT)
             .split(Regex("[^a-z0-9\u0600-\u06FF-]+"))
             .filter { it.length >= 5 }
-        if (isThreat) {
-            learnedThreatTokens.addAll(tokens.take(4))
-        } else {
-            learnedThreatTokens.removeAll(tokens.toSet())
+        synchronized(memoryLock) {
+            if (isThreat) {
+                learnedThreatTokens.addAll(tokens.take(4))
+            } else {
+                learnedThreatTokens.removeAll(tokens.toSet())
+            }
         }
     }
 
-    fun getImmuneSignatureCount(): Int = learnedThreatTokens.size + 1420
+    fun getImmuneSignatureCount(): Int = synchronized(memoryLock) { learnedThreatTokens.size }
 
     fun inspect(
         rawInput: String,
@@ -110,7 +121,7 @@ object PreActionEngine {
                     findings.add(
                         ScanFinding(
                             "پسوند دامنه پرریسک ($host)",
-                            "بیش از ۷۸٪ کمپین‌های فیشینگ و صفحات جعلی از این پسوندهای ارزان استفاده می‌کنند.",
+                            "این پسوند به‌تنهایی اثبات کلاهبرداری نیست، اما بهتر است هویت دامنه جداگانه بررسی شود.",
                             RiskLevel.CRITICAL
                         )
                     )
@@ -120,8 +131,8 @@ object PreActionEngine {
                     score += 22
                     findings.add(
                         ScanFinding(
-                            "ساختار دامنه فریبنده (Typosquatting)",
-                            "استفاده از خط تیره متعدد یا نام طولانی برای شبیه‌سازی برندهای معتبر.",
+                            "ساختار دامنه غیرمعمول",
+                            "نام طولانی یا خط تیره‌های متعدد می‌تواند نیازمند بررسی بیشتر باشد.",
                             RiskLevel.CRITICAL
                         )
                     )
@@ -143,13 +154,13 @@ object PreActionEngine {
         }
 
         // 2. Collective Immune Memory Match
-        val matchedImmune = learnedThreatTokens.filter { lower.contains(it) }
+        val matchedImmune = synchronized(memoryLock) { learnedThreatTokens.filter { lower.contains(it) } }
         if (matchedImmune.isNotEmpty()) {
             score += 38
             findings.add(
                 ScanFinding(
-                    "تطابق با حافظه ایمنی جمعی (${matchedImmune.size} نشانه)",
-                    "الگوی «${matchedImmune.first()}» اخیراً توسط شبکه کاربران به عنوان تله گزارش شده است.",
+                    "تطابق با الگوی ذخیره‌شده روی همین دستگاه (${matchedImmune.size} نشانه)",
+                    "الگوی «${matchedImmune.first()}» با یک نشانه‌ی ذخیره‌شده‌ی محلی تطبیق دارد.",
                     RiskLevel.CRITICAL
                 )
             )
@@ -223,9 +234,9 @@ object PreActionEngine {
                 "پیش از تایید نهایی، بندهای لغو و اصالت آدرس را راستی‌آزمایی کنید."
             )
             RiskLevel.SAFE -> Triple(
-                "وضعیت ایمن برای ادامه",
-                "هیچ تله فعال یا تناقضی با قوانین شخصی شما یافت نشد.",
-                "می‌توانید با اطمینان بیشتری اقدام را انجام دهید."
+                "نشانه پرخطری پیدا نشد",
+                "در بررسی محدود فعلی، تله شناخته‌شده‌ای دیده نشد؛ این نتیجه تضمین امنیت نیست.",
+                "پیش از پرداخت یا دادن اطلاعات حساس، هویت و مقصد را مستقل بررسی کنید."
             )
         }
 

@@ -1,12 +1,15 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# One-time: create a permanent signing key and store it as a GitHub secret.
-# A permanent key is REQUIRED for updates and for Myket billing to work.
-set -e
-command -v keytool >/dev/null 2>&1 || pkg install -y openjdk-17
+# Re-upload the EXISTING signing key only. Do not generate a replacement for an app already released.
+set -euo pipefail
+command -v gh >/dev/null 2>&1 || { echo "ابتدا gh را نصب و وارد حساب GitHub شوید."; exit 1; }
 REPO=${1:-Toni618/grag}
-rm -f $HOME/grag.jks
-keytool -genkeypair -keystore $HOME/grag.jks -alias aegis_key -keyalg RSA -keysize 2048 -validity 10000 \
-  -storepass aegis2026shield -keypass aegis2026shield -dname "CN=grag, OU=Mobile, O=grag, C=IR"
-base64 -w0 $HOME/grag.jks | gh secret set KEYSTORE_B64 --repo "$REPO"
-mkdir -p ~/storage/downloads 2>/dev/null && cp $HOME/grag.jks ~/storage/downloads/grag-KEEP-SAFE.jks || true
-echo "Done. Back up grag-KEEP-SAFE.jks (Downloads). If you lose it you cannot update the app."
+KEY="$HOME/grag.jks"
+if [ ! -f "$KEY" ] && [ -f "$HOME/storage/downloads/grag-KEEP-SAFE.jks" ]; then
+  KEY="$HOME/storage/downloads/grag-KEEP-SAFE.jks"
+fi
+if [ ! -s "$KEY" ]; then
+  echo "کلید امضای قبلی پیدا نشد. کلید تازه نسازید؛ امضای نسخه‌های قبلی را از بین می‌برد."
+  exit 2
+fi
+base64 -w0 "$KEY" | gh secret set KEYSTORE_B64 --repo "$REPO"
+echo "کلید موجود در GitHub Secret ذخیره شد؛ کلید جدید ساخته نشد."

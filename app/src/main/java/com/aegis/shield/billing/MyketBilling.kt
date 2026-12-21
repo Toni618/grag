@@ -67,6 +67,11 @@ object MyketBilling {
     }
 
     fun buy(ctx: Context) {
+        // Never start a charge flow while the signing key is still a placeholder.
+        if (LicenseConfig.RSA_KEY.startsWith("REPLACE")) {
+            message = "کلید عمومی مایکت هنوز تنظیم نشده؛ برای جلوگیری از پرداخت ناموفق، خرید آغاز نشد."
+            return
+        }
         val svc = service
         if (svc == null) { connect(ctx) { buy(ctx) }; return }
         busy = true

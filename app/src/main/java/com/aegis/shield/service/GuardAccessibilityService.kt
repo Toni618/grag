@@ -2,7 +2,13 @@ package com.aegis.shield.service
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.ColorSpace
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.aegis.shield.R
@@ -15,17 +21,37 @@ import com.aegis.shield.engine.ContentGuard
 import com.aegis.shield.engine.GuardActions
 import com.aegis.shield.engine.Msg
 import com.aegis.shield.engine.Source
+import com.aegis.shield.engine.ScreenOcrEngine
 import com.aegis.shield.ui.MascotMood
 import com.aegis.shield.ui.MascotOverlay
 
 /**
- * Watches address bars, search boxes and payment screens of every app, on this phone only.
- * On a child phone it also guards this app's own settings pages behind the parent code.
+ * Reads accessible text and, where Android permits, samples visible screenshots for local OCR.
+ * Coverage varies by app; secure/DRM windows and inaccessible surfaces may not be inspected.
  */
 class GuardAccessibilityService : AccessibilityService() {
     private val recent = HashMap<String, Long>()
     private var lastRun = 0L
     private var overlay: MascotOverlay? = null
+    private val scanHandler = Handler(Looper.getMainLooper())
+    private var visualLoopStarted = false
+    private var visualLastRequest = 0L
+
+    private val visualScanLoop = object : Runnable {
+        override fun run() {
+            val p = Prefs.get(this@GuardAccessibilityService)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
+                (p.role != Role.CHILD && p.role != Role.CITIZEN) || !License.active(this@GuardAccessibilityService)) {
+                visualLoopStarted = false
+                return
+            }
+            val activePackage = rootInActiveWindow?.packageName?.toString()
+            if (!activePackage.isNullOrBlank() && activePackage != packageName && activePackage != "com.android.systemui") {
+                captureAndScanVisibleText(activePackage)
+            }
+            scanHandler.postDelayed(this, 5_500L)
+        }
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -51,7 +77,7 @@ class GuardAccessibilityService : AccessibilityService() {
         if (!License.active(this)) return
 
         val now = SystemClock.elapsedRealtime()
-        if (now - lastRun < 600) return
+        if (now - lastRun < 850) return
         lastRun = now
 
         val root = rootInActiveWindow ?: return
@@ -76,28 +102,21 @@ class GuardAccessibilityService : AccessibilityService() {
             return
         }
 
-        // 2) addresses and searches
-        for (c in urlLike) {
-            val v = ContentGuard.evaluate(c, Source.SCREEN)
-            if (v.category == Category.NONE || v.score < 60) continue
-            if (!GuardActions.shouldAct(role, v.category)) continue
-            val key = v.category.name + ":" + (v.host ?: c.take(40))
-            val t = recent[key]
-            if (t != null && now - t < 15_000) return
-            recent[key] = now
-
-            val block = GuardActions.shouldBlock(role, v)
-            GuardActions.handle(this, v, GuardActions.appLabel(this, pkg), block)
-            if (block) {
-                performGlobalAction(GLOBAL_ACTION_HOME)
-                GuardActions.showBlock(this, v)
-            } else {
-                GuardActions.advise(this, v, role == Role.CHILD)
-            }
-            return
+        // 2) Scan all accessible visible text, not just URL bars and search boxes.
+        // This includes many video titles, captions, page labels and message previews.
+        // Evaluate individual labels as well as overlapping page chunks. A long feed
+        // must not hide a risky title located near the bottom of the visible screen.
+        val pageChunks = all.chunked(40).map { chunk -> chunk.joinToString(" ").take(12_000) }
+        val candidates = (urlLike.take(10) + pageChunks).distinct()
+        val best = candidates.map { ContentGuard.evaluate(it, Source.SCREEN) }
+            .filter { it.category != Category.NONE && it.score >= 58 }
+            .maxByOrNull { it.score }
+        if (best != null && GuardActions.shouldAct(role, best.category)) {
+            processVerdict(pkg, best)
         }
 
-        // 3) payment confirmation screens
+        // 3) Payment confirmation is a caution point; a normal checkout is not
+        // automatically blocked. Strong fraud signals above can still block it.
         val pv = ContentGuard.evaluatePayment(all)
         if (pv.category == Category.PAYMENT) {
             val t = recent["pay"]
@@ -106,6 +125,68 @@ class GuardAccessibilityService : AccessibilityService() {
                 GuardActions.handle(this, pv, GuardActions.appLabel(this, pkg), false)
                 GuardActions.advise(this, pv, role == Role.CHILD)
             }
+        }
+
+        // 4) Screenshot OCR runs locally every ~5.5 seconds while an external app
+        // is active. It can read titles/captions/text baked into a screen or video.
+        // Secure/DRM windows may refuse screenshots; no image leaves this device.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !visualLoopStarted) {
+            visualLoopStarted = true
+            scanHandler.postDelayed(visualScanLoop, 2_500L)
+        }
+    }
+
+    private fun processVerdict(pkg: String, verdict: com.aegis.shield.engine.GuardVerdict) {
+        val role = Prefs.get(this).role
+        if (!GuardActions.shouldAct(role, verdict.category)) return
+        val now = SystemClock.elapsedRealtime()
+        val key = verdict.category.name + ":" + (verdict.host ?: verdict.reasons.joinToString().take(35)) + ":" + pkg
+        val previous = recent[key]
+        if (previous != null && now - previous < 18_000L) return
+        recent[key] = now
+        val block = GuardActions.shouldBlock(role, verdict)
+        GuardActions.handle(this, verdict, GuardActions.appLabel(this, pkg), block)
+        if (block) {
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            GuardActions.showBlock(this, verdict)
+        } else {
+            GuardActions.advise(this, verdict, role == Role.CHILD)
+        }
+    }
+
+    private fun captureAndScanVisibleText(pkg: String) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - visualLastRequest < 5_000L) return
+        visualLastRequest = now
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor,
+                object : TakeScreenshotCallback() {
+                    override fun onSuccess(screenshot: ScreenshotResult) {
+                        val buffer = screenshot.hardwareBuffer ?: return
+                        val bitmap = try {
+                            val hardwareBitmap = Bitmap.wrapHardwareBuffer(
+                                buffer,
+                                screenshot.colorSpace ?: ColorSpace.get(ColorSpace.Named.SRGB)
+                            ) ?: return
+                            hardwareBitmap.copy(Bitmap.Config.ARGB_8888, false).also { hardwareBitmap.recycle() }
+                        } catch (_: Exception) { null } finally { buffer.close() }
+                        if (bitmap == null) return
+                        ScreenOcrEngine.recognize(this@GuardAccessibilityService, bitmap) { text ->
+                            if (text.isNotBlank() && rootInActiveWindow?.packageName?.toString() == pkg) {
+                                val verdict = ContentGuard.evaluate(text, Source.SCREEN)
+                                if (verdict.category != Category.NONE && verdict.score >= 60) {
+                                    processVerdict(pkg, verdict)
+                                }
+                            }
+                        }
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        // Some apps intentionally use secure surfaces; keep the text watcher active.
+                    }
+                })
+        } catch (_: Exception) {
+            // Screenshot capture is best-effort on Android 11+.
         }
     }
 
@@ -127,13 +208,17 @@ class GuardAccessibilityService : AccessibilityService() {
         count[0]++
         val id = n.viewIdResourceName ?: ""
         val cls = n.className?.toString() ?: ""
-        val txt = n.text?.toString()
-        if (!txt.isNullOrBlank()) {
-            if (txt.length < 300 &&
+        val texts = listOfNotNull(
+            n.text?.toString(),
+            n.contentDescription?.toString(),
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) n.hintText?.toString() else null
+        ).filter { it.isNotBlank() }.distinct()
+        for (txt in texts) {
+            if (txt.length < 500 &&
                 (n.isEditable || cls.endsWith("EditText") || id.contains("url", true) ||
                     id.contains("omnibox", true) || id.contains("search", true) || id.contains("address", true))
             ) urlLike.add(txt)
-            if (txt.length < 80 && all.size < 150) all.add(txt)
+            if (txt.length < 300 && all.size < 220) all.add(txt)
         }
         for (i in 0 until n.childCount) collect(n.getChild(i), urlLike, all, depth + 1, count)
     }
@@ -141,6 +226,8 @@ class GuardAccessibilityService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         instance = null
         overlay?.remove()
+        scanHandler.removeCallbacks(visualScanLoop)
+        visualLoopStarted = false
         GuardActions.tamper(this, "نگهبان لینک و جستجو خاموش شد")
         return super.onUnbind(intent)
     }

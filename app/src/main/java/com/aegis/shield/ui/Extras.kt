@@ -57,7 +57,7 @@ fun PaywallScreen() {
                     Text("دوره‌ی رایگان یک‌ماهه تمام شد", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "برای ادامه‌ی محافظت، اشتراک یک‌ماهه را از مایکت بخر. بعد از پرداخت، خودکار فعال می‌شود.",
+                        "برای ۳۰ روز دیگر محافظت، بسته‌ی یک‌ماهه‌ی GRAG را از مایکت تهیه کنید. پس از تأیید پرداخت، دسترسی فعال می‌شود؛ تمدید ماه بعد دستی است.",
                         color = TextSecondary, fontSize = 14.sp, lineHeight = 22.sp, textAlign = TextAlign.Center
                     )
                     val price = MyketBilling.price
@@ -93,8 +93,8 @@ fun LicenseBanner() {
     val st = remember(tick) { License.status(ctx) }
     val text = when (st.kind) {
         LicenseKind.TRIAL -> "دوره‌ی رایگان: " + st.daysLeft + " روز مانده"
-        LicenseKind.PAID -> "اشتراک فعال: " + st.daysLeft + " روز مانده"
-        LicenseKind.EXPIRED -> "اشتراک تمام شده"
+        LicenseKind.PAID -> "دسترسی فعال: " + st.daysLeft + " روز مانده"
+        LicenseKind.EXPIRED -> "دوره‌ی دسترسی تمام شده"
     }
     val soon = st.daysLeft <= 7
     GlassCard(tint = if (soon) Amber else Mint) {

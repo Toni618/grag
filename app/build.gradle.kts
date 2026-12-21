@@ -9,11 +9,17 @@ android {
     compileSdk = 34
 
     defaultConfig {
+        val myketPublicKey = System.getenv("MYKET_RSA_KEY")?.trim().orEmpty()
+        buildConfigField(
+            "String",
+            "MYKET_RSA_KEY",
+            "\"${myketPublicKey.ifBlank { "REPLACE_WITH_MYKET_RSA_KEY" }}\""
+        )
         applicationId = "com.aegis.shield"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "2.1.0"
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(3) ?: 4)
+        versionName = "3.0.0"
         vectorDrawables {
             useSupportLibrary = true
         }
@@ -24,9 +30,9 @@ android {
             val ks = file("release-keystore.jks")
             if (ks.exists()) {
                 storeFile = ks
-                storePassword = "aegis2026shield"
-                keyAlias = "aegis_key"
-                keyPassword = "aegis2026shield"
+                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "aegis2026shield"
+                keyAlias = System.getenv("KEY_ALIAS") ?: "aegis_key"
+                keyPassword = System.getenv("KEY_PASSWORD") ?: "aegis2026shield"
             }
         }
     }
@@ -56,6 +62,7 @@ android {
     buildFeatures {
         compose = true
         aidl = true
+        buildConfig = true
     }
 }
 
@@ -70,4 +77,6 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    // Bundled local OCR engine; language models are packaged by the release workflow.
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
 }

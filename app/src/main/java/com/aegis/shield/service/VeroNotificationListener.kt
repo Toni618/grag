@@ -21,11 +21,18 @@ class VeroNotificationListener : NotificationListenerService() {
         if (role != Role.CHILD && role != Role.CITIZEN) return
         if (!License.active(this)) return
         val ex = sbn.notification?.extras ?: return
-        val text = listOfNotNull(
-            ex.getCharSequence(Notification.EXTRA_TITLE),
-            ex.getCharSequence(Notification.EXTRA_TEXT),
-            ex.getCharSequence(Notification.EXTRA_BIG_TEXT)
-        ).joinToString(" ")
+        val textParts = mutableListOf<String>()
+        listOf(
+            Notification.EXTRA_TITLE,
+            Notification.EXTRA_TEXT,
+            Notification.EXTRA_BIG_TEXT,
+            Notification.EXTRA_SUB_TEXT,
+            Notification.EXTRA_SUMMARY_TEXT
+        ).forEach { key -> ex.getCharSequence(key)?.toString()?.takeIf { it.isNotBlank() }?.let(textParts::add) }
+        ex.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { line ->
+            line?.toString()?.takeIf { it.isNotBlank() }?.let(textParts::add)
+        }
+        val text = textParts.distinct().joinToString(" ").take(2400)
         if (text.isBlank()) return
 
         val v = ContentGuard.evaluate(text, Source.MESSAGE)
@@ -37,6 +44,10 @@ class VeroNotificationListener : NotificationListenerService() {
         val t = seen[key]
         if (t != null && now - t < 60_000) return
         seen[key] = now
+        if (seen.size > 200) {
+            val cutoff = now - 10 * 60_000L
+            seen.entries.removeAll { it.value < cutoff }
+        }
 
         GuardActions.handle(this, v, GuardActions.appLabel(this, sbn.packageName), false)
         GuardActions.advise(this, v, role == Role.CHILD)

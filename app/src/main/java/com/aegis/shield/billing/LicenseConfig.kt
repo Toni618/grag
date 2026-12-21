@@ -1,12 +1,15 @@
 package com.aegis.shield.billing
 
+import com.aegis.shield.BuildConfig
+
 /**
- * Fill these two values from the Myket developer panel, then run ./setup_myket.sh
- *  - RSA_KEY: the application's RSA public key (base64, from "Services and APIs")
- *  - SKU: the id of the monthly in-app product (consumable) you created
+ * Myket one-month renewable in-app item. Set its price to 250,000 Toman in the
+ * Myket developer panel. The app reads the actual localized price from Myket;
+ * the amount cannot be configured remotely from this source code.
+ * This is a user-renewed 30-day purchase (inapp/consumable), not auto-renewing billing.
  */
 object LicenseConfig {
-    const val RSA_KEY = "REPLACE_WITH_MYKET_RSA_KEY"
+    val RSA_KEY: String = BuildConfig.MYKET_RSA_KEY
     const val SKU = "grag_month"
     const val TRIAL_DAYS = 30
     const val PERIOD_DAYS = 30
