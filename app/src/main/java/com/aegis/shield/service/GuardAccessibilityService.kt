@@ -160,7 +160,7 @@ class GuardAccessibilityService : AccessibilityService() {
         visualLastRequest = now
         try {
             takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor,
-                object : TakeScreenshotCallback() {
+                object : TakeScreenshotCallback {
                     override fun onSuccess(screenshot: ScreenshotResult) {
                         val buffer = screenshot.hardwareBuffer ?: return
                         val bitmap = try {
