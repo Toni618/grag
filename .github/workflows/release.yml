@@ -21,8 +21,16 @@ jobs:
           java-version: "17"
           distribution: "temurin"
 
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
       - name: Verify Gradle
-        run: gradle --version
+        run: |
+          set -euo pipefail
+          gradle --version
+          gradle --version | grep -q "Gradle 8.7"
 
       - name: Install Android SDK packages
         run: |
