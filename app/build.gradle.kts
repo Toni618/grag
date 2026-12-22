@@ -20,9 +20,10 @@ android {
     }
 
     // Permanent signing key: from signing/keystore.properties (local) or from environment variables (CI).
-    val ksProps = java.util.Properties().apply {
-        val f = rootProject.file("signing/keystore.properties")
-        if (f.exists()) f.inputStream().use { load(it) }
+    val ksProps = java.util.Properties()
+    val ksPropsFile = rootProject.file("signing/keystore.properties")
+    if (ksPropsFile.exists()) {
+        ksPropsFile.inputStream().use { stream -> ksProps.load(stream) }
     }
     signingConfigs {
         create("release") {
