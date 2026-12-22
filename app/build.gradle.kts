@@ -9,30 +9,32 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        val myketPublicKey = System.getenv("MYKET_RSA_KEY")?.trim().orEmpty()
-        buildConfigField(
-            "String",
-            "MYKET_RSA_KEY",
-            "\"${myketPublicKey.ifBlank { "REPLACE_WITH_MYKET_RSA_KEY" }}\""
-        )
         applicationId = "com.aegis.shield"
         minSdk = 26
         targetSdk = 34
-        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(3) ?: 4)
-        versionName = "3.0.0"
+        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 10
+        versionName = "3.0." + ((project.findProperty("versionCode") as String?) ?: "0")
         vectorDrawables {
             useSupportLibrary = true
         }
     }
 
+    // Permanent signing key: from signing/keystore.properties (local) or from environment variables (CI).
+    val ksProps = java.util.Properties().apply {
+        val f = rootProject.file("signing/keystore.properties")
+        if (f.exists()) f.inputStream().use { load(it) }
+    }
     signingConfigs {
         create("release") {
-            val ks = file("release-keystore.jks")
-            if (ks.exists()) {
-                storeFile = ks
-                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "aegis2026shield"
-                keyAlias = System.getenv("KEY_ALIAS") ?: "aegis_key"
-                keyPassword = System.getenv("KEY_PASSWORD") ?: "aegis2026shield"
+            val path = System.getenv("KEYSTORE_FILE") ?: ksProps.getProperty("storeFile")
+            if (path != null) {
+                val f = rootProject.file(path)
+                if (f.exists()) {
+                    storeFile = f
+                    storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ksProps.getProperty("storePassword")
+                    keyAlias = System.getenv("KEY_ALIAS") ?: ksProps.getProperty("keyAlias")
+                    keyPassword = System.getenv("KEY_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD") ?: ksProps.getProperty("keyPassword")
+                }
             }
         }
     }
@@ -62,7 +64,6 @@ android {
     buildFeatures {
         compose = true
         aidl = true
-        buildConfig = true
     }
 }
 
@@ -77,6 +78,4 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
-    // Bundled local OCR engine; language models are packaged by the release workflow.
-    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
 }

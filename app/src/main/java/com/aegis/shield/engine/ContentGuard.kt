@@ -1,216 +1,208 @@
 package com.aegis.shield.engine
 
 import java.util.Locale
+import kotlin.math.max
 import kotlin.math.min
 
-
-enum class Category(val fa: String) {
-    NONE("امن"),
-    ADULT("محتوای بزرگسال"),
-    GAMBLING("قمار و شرط‌بندی"),
-    PHISHING("لینک فریبنده"),
-    SCAM("کلاهبرداری مالی"),
-    SEXTORTION("اخاذی جنسی"),
-    GROOMING("درخواست مشکوک غریبه"),
-    MALWARE("نصب یا دسترسی مشکوک"),
-    INVESTMENT("سرمایه‌گذاری پرریسک"),
-    LINKED("اتصال به والد"),
-    TAMPER("تلاش برای غیرفعال‌سازی"),
-    WELLBEING("نیاز به حمایت"),
-    PAYMENT("پرداخت"),
-    REPORT("گزارش شبانه")
+enum class Category(val fa: String, val severity: Int, val emoji: String, val showEvidence: Boolean = true) {
+    NONE("امن", 0, "🛡️"),
+    ADULT("محتوای بزرگسال", 2, "🌿", false),
+    GAMBLING("قمار و شرط‌بندی", 2, "🎲"),
+    DRUGS("مواد، الکل و دخانیات", 3, "🚭"),
+    PHISHING("لینک فریبنده", 2, "🎣"),
+    SCAM("کلاهبرداری", 2, "💸"),
+    SEXTORTION("اخاذی جنسی (تهدید به پخش عکس یا فیلم)", 5, "🛡️"),
+    EXTORTION("تهدید و باج‌گیری", 4, "🛡️"),
+    GROOMING("درخواست مشکوک از غریبه", 5, "💛"),
+    BULLYING("آزار و قلدری", 3, "🫂"),
+    THREAT("تهدید به خشونت", 4, "⚠️"),
+    WELLBEING("نیاز به حمایت و همدلی", 5, "💜"),
+    PRIVACY("افشای اطلاعات شخصی", 3, "🔐", false),
+    RISKY_APP("برنامه یا فایل پرخطر", 2, "📦"),
+    APPWATCH("برنامه‌ی تازه نصب‌شده", 1, "📱"),
+    LINKED("اتصال به والد", 0, "🔗"),
+    TAMPER("تلاش برای غیرفعال‌سازی", 4, "🔒"),
+    PAYMENT("پرداخت", 1, "💳"),
+    REPORT("گزارش شبانه", 0, "🌙")
 }
 
 data class GuardVerdict(
     val category: Category,
     val score: Int,
     val host: String?,
-    val reasons: List<String>
+    val reasons: List<String>,
+    val evidence: String = ""
 )
 
-enum class Source { SCREEN, MESSAGE }
+/** Where the text came from. TYPED is what the user is writing, MESSAGE is a notification or SMS. */
+enum class Source { SCREEN, MESSAGE, TYPED, URLBAR }
 
-data class Msg(val emoji: String, val title: String, val body: String)
+data class Msg(val emoji: String, val title: String, val body: String, val steps: List<String> = emptyList())
 
 /**
- * Local explainable safety rules. This is a heuristic engine, not an AI model and
- * not a guarantee. Input may come from accessibility text, notifications or OCR.
+ * On-device content guard. Everything runs locally, nothing leaves the phone.
+ * It classifies text (a page, a chat, a search box, a notification) into risk categories.
  */
 object ContentGuard {
+    private const val MAX_CHARS = 7000
     private val NONE_VERDICT = GuardVerdict(Category.NONE, 0, null, emptyList())
-    private val URL_REGEX = Regex("""(?i)(https?://[^\s<>"']+|www\.[^\s<>"']+|(?:[a-z0-9-]+\.)+[a-z]{2,}(?:/[^\s<>"']*)?)""")
 
-    private val ADULT_HOSTS = listOf("porn", "xvideos", "xnxx", "xhamster", "redtube", "youporn", "brazzers", "chaturbate", "livejasmin", "hentai", "onlyfans", "spankbang", "xxx")
-    private val GAMBLING_HOSTS = listOf("1xbet", "bet365", "melbet", "betwinner", "parimatch", "pin-up", "pinup", "22bet", "mostbet", "casino", "slotgame", "bet90", "betforward")
-    private val ADULT_QUERY = listOf("porn", "xxx", "nude", "hentai", "سکس", "پورن", "فیلم سوپر", "عکس برهنه")
-    private val GAMBLING_QUERY = listOf("شرط بندی", "شرط بندی آنلاین", "کازینو", "سایت بت", "بازی انفجار", "casino", "betting", "bet online")
-    private val WELLBEING_TERMS = listOf("خودکشی", "خودزنی", "میخوام بمیرم", "می خوام بمیرم", "نمیخوام زنده باشم", "kill myself", "suicide", "want to die", "self harm")
-    private val PAY_WORDS = listOf("تایید پرداخت", "تأیید پرداخت", "پرداخت نهایی", "پرداخت و ثبت", "تایید و پرداخت", "pay now", "confirm payment", "place order", "complete purchase")
-    private val OTP_WORDS = listOf("رمز یکبار مصرف", "رمز یک بار مصرف", "رمز پویا", "کد ورود", "کد تایید", "کد تأیید", "کد پیامک", "کد sms", "کد اس ام اس", "otp", "one time password", "verification code", "login code")
-    private val SECRET_WORDS = listOf("رمز کارت", "cvv2", "شماره کارت", "تاریخ انقضا", "اطلاعات بانکی", "seed phrase", "عبارت بازیابی", "کلید خصوصی", "private key", "wallet phrase")
-    private val URGENCY = listOf("همین الان", "همین امروز", "فوری", "فورا", "تا چند دقیقه", "آخرین فرصت", "مسدود میشود", "مسدود می شود", "تعلیق می شود", "قطع خواهد شد", "مهلت محدود", "قبل از بسته شدن", "urgent", "immediately", "last chance", "account suspended", "act now")
-    private val SECRECY = listOf("به کسی نگو", "به هیچکس نگو", "محرمانه نگه دار", "کسی نفهمه", "don't tell anyone", "do not tell anyone", "keep this secret")
-    private val MONEY_LURES = listOf("برنده جایزه", "شما برنده شدید", "جایزه نقدی", "هدیه رایگان", "سود تضمینی", "درآمد روزانه تضمینی", "درآمد روزانه", "درآمد با گوشی", "دو برابر شدن پول", "واریز سود", "سرمایه گذاری بدون ریسک", "سیگنال تضمینی", "برد تضمینی", "وام فوری", "استخدام با درآمد بالا", "استخدام فوری", "پرداخت بیعانه", "هزینه آزادسازی", "کارمزد دریافت جایزه", "برای فعالسازی واریز", "شارژ حساب", "هزینه ارسال بسته", "بسته شما توقیف", "ابلاغیه قضایی", "سامانه ثنا", "یارانه معیشتی", "سهام عدالت", "بازگشت وجه", "refund approved", "you won", "claim your prize", "guaranteed profit", "risk free", "double your money", "free gift", "parcel delivery fee")
-    private val REMOTE_ACCESS = listOf("anydesk", "any desk", "تیم ویور", "teamviewer", "rustdesk", "quick support", "دسترسی از راه دور", "کنترل گوشی", "اشتراک صفحه", "share your screen", "remote access")
-    private val SEXTORTION_STRONG = listOf("عکس هات رو منتشر", "عکس هات رو پخش", "عکستو پخش", "عکستو منتشر", "فیلمتو پخش", "فیلمت رو پخش", "اگه پول ندی", "اگر پول ندی", "اگه پول نفرستی", "فیلم خصوصیت", "send nudes", "i will leak", "ill leak", "leak your", "expose your", "your nudes", "your private video")
-    private val SEXTORTION_WEAK = listOf("پخش میکنم", "پخش می کنم", "منتشر میکنم", "منتشر می کنم")
-    private val MEDIA_WORDS = listOf("عکس", "فیلم", "ویدیو", "ویدئو", "photo", "video", "pic")
-    private val GROOM_STRONG = listOf("به کسی نگو", "کسی نفهمه", "به بابات نگو", "به مامانت نگو", "عکس خصوصی", "dont tell your parents", "don't tell your parents", "our secret", "delete this chat")
-    private val GROOM_WEAK = listOf("عکس بفرست", "عکستو بفرست", "عکس بده", "send me a pic", "send pics", "send a pic", "how old are you", "کجا زندگی می کنی", "آدرستو بده", "بیا ببینمت")
-    private val SHORTENERS = setOf("bit.ly", "t.co", "tinyurl.com", "is.gd", "cutt.ly", "rb.gy", "shorturl.at", "tiny.cc", "s.id")
-    private val SUSPICIOUS_TLDS = setOf(".top", ".click", ".loan", ".win", ".gq", ".tk", ".ml", ".cf", ".buzz", ".icu", ".xyz")
+    private val MESSENGER_HINTS = listOf(
+        "telegram", "whatsapp", "instagram", "eitaa", "rubika", "resaneh", "nasim", "igap", "soroush",
+        "messenger", "chat", "snapchat", "discord", "signal", "viber", "skype", "tiktok", "kik", "imo",
+        "bigo", "azar", "omegle", "wink", "hoop", "yubo", "sms", "mms", "messaging", "bale", "gap"
+    )
+    private val LONG_DIGITS = Regex("\\d{6,}")
+    private val CARD_RE = Regex("(?<!\\d)(?:\\d[ \\-]?){15}\\d(?!\\d)")
+    private val PHONE_RE = Regex("(?<!\\d)(?:\\+98|0098|98|0)?9\\d{9}(?!\\d)")
+    private val TEN_RE = Regex("(?<!\\d)\\d{10}(?!\\d)")
 
-    fun normalize(input: String): String {
-        return input.lowercase(Locale.ROOT)
-            .replace('ي', 'ی').replace('ى', 'ی').replace('ك', 'ک')
-            .replace('ۀ', 'ه').replace('ة', 'ه')
-            .replace(Regex("[ًٌٍَُِّْـ]"), "")
-            .replace('\u200c', ' ')
-            .replace(Regex("[٠-٩]")) { (it.value[0].code - 0x0660).toString() }
-            .replace(Regex("[۰-۹]")) { (it.value[0].code - 0x06f0).toString() }
-            .replace(Regex("\\s+"), " ")
-            .trim()
+    private val PAY_WORDS = listOf(
+        "تایید پرداخت", "تأیید پرداخت", "پرداخت نهایی", "پرداخت و ثبت", "تایید و پرداخت", "پرداخت و خرید",
+        "pay now", "confirm payment", "place order", "complete purchase", "buy now", "تکمیل خرید"
+    )
+
+    fun isMessenger(pkg: String): Boolean {
+        val p = pkg.lowercase(Locale.ROOT)
+        return MESSENGER_HINTS.any { p.contains(it) }
     }
 
-    fun hostOf(raw: String): String {
-        val candidate = raw.trim().lowercase(Locale.ROOT).let { if (it.startsWith("http")) it else "https://$it" }
-        return try {
-            java.net.URI(candidate).host.orEmpty().lowercase(Locale.ROOT).removePrefix("www.")
-        } catch (_: Exception) {
-            candidate.removePrefix("https://").removePrefix("http://").substringBefore('/').substringBefore('?').substringBefore(':').removePrefix("www.")
+    fun hostOf(raw: String): String = UrlIntel.hostOf(raw)
+
+    private fun asciiDigits(s: String): String {
+        val sb = StringBuilder(s.length)
+        for (c in s) {
+            when (c) {
+                in '۰'..'۹' -> sb.append('0' + (c - '۰'))
+                in '٠'..'٩' -> sb.append('0' + (c - '٠'))
+                else -> sb.append(c)
+            }
         }
+        return sb.toString()
     }
 
+    private fun excerpt(n: Norm, idx: Int): String {
+        val s = n.spaced
+        val start = max(0, idx - 18)
+        val end = min(s.length, idx + 72)
+        if (start >= end) return ""
+        var e = s.substring(start, end).trim()
+        e = LONG_DIGITS.replace(e, "•••").replace("urlmarker", "[لینک]")
+        return e
+    }
+
+    /** Detects a payment-confirmation screen from short on-screen texts. */
     fun evaluatePayment(texts: List<String>): GuardVerdict {
-        val joined = normalize(texts.joinToString(" ").take(2500))
-        return if (PAY_WORDS.any { joined.contains(it) }) {
-            GuardVerdict(Category.PAYMENT, 70, null, listOf("صفحه یا مرحله تأیید پرداخت دیده شد؛ جزئیات فروشنده و مبلغ را جداگانه بررسی کنید"))
-        } else NONE_VERDICT
+        for (t in texts) {
+            val l = Normalizer.canon(t)
+            if (l.length < 60 && PAY_WORDS.any { l.contains(Normalizer.canon(it)) }) {
+                return GuardVerdict(Category.PAYMENT, 70, null, listOf("صفحه‌ی تایید پرداخت"))
+            }
+        }
+        return NONE_VERDICT
     }
 
-    fun evaluate(raw: String, source: Source): GuardVerdict {
-        val text = raw.trim().take(12_000)
-        if (text.length < 4) return NONE_VERDICT
-        val lower = normalize(text)
-        var best = NONE_VERDICT
-        val reasons = LinkedHashSet<String>()
-        var bestHost: String? = null
-        fun consider(category: Category, score: Int, host: String? = null, reason: String) {
-            if (score > best.score) {
-                best = GuardVerdict(category, score.coerceIn(0, 99), host, listOf(reason))
-                bestHost = host
-            } else if (score == best.score && category == best.category && reason !in reasons) {
-                reasons.add(reason)
-                best = best.copy(reasons = (best.reasons + reasons).distinct().take(5))
+    /** Best single verdict (kept for simple callers). */
+    fun evaluate(raw: String, source: Source): GuardVerdict =
+        evaluateAll(raw, source).firstOrNull() ?: NONE_VERDICT
+
+    /**
+     * Reads one piece of text and returns every risk it finds, strongest first.
+     * [app] groups chunks of one chat together so patterns across messages are noticed.
+     */
+    fun evaluateAll(raw: String, source: Source, app: String = "", child: Boolean = false): List<GuardVerdict> {
+        var text = raw.trim()
+        if (text.length < 3) return emptyList()
+        if (text.length > MAX_CHARS) text = text.substring(0, MAX_CHARS)
+
+        // 1) links
+        val urls = UrlIntel.find(text)
+        val urlHits = HashMap<Category, UrlIntel.Result>()
+        var cleaned = text
+        val extraWords = StringBuilder()
+        for (u in urls) {
+            val res = UrlIntel.analyze(u)
+            if (res.cat != Category.NONE) {
+                val old = urlHits[res.cat]
+                if (old == null || res.score > old.score) urlHits[res.cat] = res
+            }
+            extraWords.append(' ').append(UrlIntel.queryText(u))
+            cleaned = cleaned.replace(u, " urlmarker ")
+        }
+        cleaned = cleaned + " " + extraWords
+
+        val n = Normalizer.normalize(cleaned)
+        val survive = HashMap<Category, Double>()
+        val reasons = HashMap<Category, MutableList<String>>()
+        val evidence = HashMap<Category, String>()
+
+        fun add(c: Category, w: Double, reason: String, ev: String) {
+            val ww = if (w > 0.97) 0.97 else w
+            survive[c] = (survive[c] ?: 1.0) * (1.0 - ww)
+            val l = reasons.getOrPut(c) { ArrayList() }
+            if (!l.contains(reason)) l.add(reason)
+            if (!evidence.containsKey(c) && ev.isNotEmpty()) evidence[c] = ev
+        }
+
+        // 2) lexicon rules
+        val mult = if (source == Source.SCREEN) 0.92 else 1.0
+        var groomingFired = false
+        for (rule in Rules.all) {
+            if (rule.childOnly && !child) continue
+            val srcs = rule.sources
+            if (srcs != null && !srcs.contains(source)) continue
+            val i = rule.test(n)
+            if (i < 0) continue
+            add(rule.cat, rule.weight * mult, rule.reason, excerpt(n, i))
+            if (rule.stage != null && app.isNotEmpty()) {
+                ConversationTracker.mark(app, rule.cat, rule.stage)
+                if (rule.cat == Category.GROOMING) groomingFired = true
             }
         }
 
-        val urls = URL_REGEX.findAll(text).map { it.value.trimEnd('.', ',', ')', ']', '،', '؛') }.distinct().take(8).toList()
-        val hosts = urls.map(::hostOf).filter { it.isNotBlank() }
-        hosts.forEach { host ->
-            if (ADULT_HOSTS.any { host.contains(it) }) consider(Category.ADULT, 96, host, "دامنه شناخته‌شده محتوای بزرگسال")
-            if (GAMBLING_HOSTS.any { host.contains(it) }) consider(Category.GAMBLING, 95, host, "دامنه شناخته‌شده شرط‌بندی")
-            if (host.startsWith("xn--") || host.contains(".xn--")) consider(Category.PHISHING, 72, host, "دامنه با نویسه‌های بین‌المللی و امکان جعل نام")
-            if (SHORTENERS.any { host == it || host.endsWith(".$it") }) consider(Category.PHISHING, 66, host, "لینک کوتاه‌شده؛ مقصد واقعی پنهان است")
-            if (SUSPICIOUS_TLDS.any { host.endsWith(it) }) consider(Category.PHISHING, 64, host, "پسوند دامنه پرریسک؛ به‌تنهایی اثبات کلاهبرداری نیست")
-            if (host.matches(Regex("""^\d{1,3}(\.\d{1,3}){3}$"""))) consider(Category.PHISHING, 82, host, "استفاده از نشانی IP به‌جای دامنه معمول")
+        // 3) a pattern across the same chat
+        if (groomingFired) {
+            val stages = ConversationTracker.count(app, Category.GROOMING)
+            if (stages >= 2) add(Category.GROOMING, 0.45, "چند نشانه‌ی پشت‌سرهم در یک گفتگو", "")
+            if (stages >= 3) add(Category.GROOMING, 0.6, "الگوی کامل نزدیک‌شدن و پنهان‌کاری", "")
         }
 
-        if (ADULT_QUERY.any { lower.contains(it) }) consider(Category.ADULT, 82, hosts.firstOrNull(), "عنوان یا متن با جستجوی محتوای بزرگسال هم‌خوان است")
-        if (GAMBLING_QUERY.any { lower.contains(it) }) consider(Category.GAMBLING, 84, hosts.firstOrNull(), "عنوان یا متن مربوط به شرط‌بندی است")
-        if (WELLBEING_TERMS.any { lower.contains(it) }) consider(Category.WELLBEING, 86, null, "نشانه‌ای از ناراحتی شدید یا خودآسیبی در متن دیده شد")
-
-        val asksOtp = OTP_WORDS.any { lower.contains(it) }
-        val asksSecret = SECRET_WORDS.any { lower.contains(it) }
-        val asksToSend = listOf("ارسال کن", "ارسال کنید", "ارسال نمایید", "بفرست", "برای ما بفرست", "در اختیار ما قرار بده", "اعلام کن", "اعلام کنید", "وارد کن", "وارد کنید", "ثبت کن", "ثبت کنید", "کپی و ارسال", "send us", "send it", "share with me", "tell me", "submit your", "enter the code", "provide your").any { lower.contains(it) }
-        val urgent = URGENCY.any { lower.contains(it) }
-        val secretive = SECRECY.any { lower.contains(it) }
-        val moneyLure = MONEY_LURES.any { lower.contains(it) }
-        val remote = REMOTE_ACCESS.any { lower.contains(it) }
-        val hasUrl = urls.isNotEmpty()
-
-        if ((asksOtp || asksSecret) && (asksToSend || urgent || secretive || hasUrl)) {
-            consider(Category.SCAM, 94, hosts.firstOrNull(), "درخواست کد یک‌بارمصرف، رمز یا اطلاعات حساس همراه با نشانه‌های فریب")
-        } else if (asksOtp || asksSecret) {
-            consider(Category.SCAM, 76, hosts.firstOrNull(), "محتوا درباره رمز، کد ورود یا اطلاعات محرمانه است؛ آن را به هیچ‌کس ندهید")
-        }
-        val sensitiveContext = listOf("بانک", "حساب", "کارت", "پرداخت", "کیف پول", "تراکنش", "پشتیبانی", "bank", "wallet", "payment", "account").any { lower.contains(it) }
-        if (remote && (asksOtp || asksSecret || moneyLure || urgent || hasUrl || sensitiveContext)) {
-            consider(Category.MALWARE, 95, hosts.firstOrNull(), "درخواست ابزار کنترل از راه دور یا اشتراک صفحه در زمینه مالی/حساس")
-        } else if (remote) {
-            consider(Category.MALWARE, 76, hosts.firstOrNull(), "درخواست نصب ابزار کنترل از راه دور یا اشتراک صفحه")
-        }
-        if (moneyLure && (urgent || secretive || hasUrl)) {
-            consider(Category.SCAM, 91, hosts.firstOrNull(), "وعده پول/جایزه یا درخواست وجه همراه با فوریت، پنهان‌کاری یا لینک")
-        } else if (moneyLure) {
-            consider(Category.SCAM, 74, hosts.firstOrNull(), "عبارت رایج در پیام‌های جایزه، بسته، وام یا پرداخت مشکوک")
-        }
-        if (hasUrl && (urgent || secretive || asksOtp || moneyLure)) {
-            consider(Category.PHISHING, 92, hosts.firstOrNull(), "لینک همراه با فشار زمانی، درخواست اطلاعات یا وعده مالی")
-        }
-        if (lower.contains("http://") && (asksOtp || asksSecret || moneyLure)) {
-            consider(Category.PHISHING, 96, hosts.firstOrNull(), "درخواست اطلاعات حساس روی اتصال ناامن HTTP")
-        }
-        if ((lower.contains("سود تضمینی") || lower.contains("درآمد تضمینی") || lower.contains("بدون ریسک")) && (hasUrl || urgent || lower.contains("واریز"))) {
-            consider(Category.INVESTMENT, 93, hosts.firstOrNull(), "وعده سود قطعی یا سرمایه‌گذاری بدون ریسک؛ نشانه خطر مالی")
+        // 4) personal data typed by the user
+        if (source == Source.TYPED) {
+            val d = asciiDigits(raw)
+            val chat = isMessenger(app)
+            for (m in CARD_RE.findAll(d)) {
+                val digits = m.value.filter { it.isDigit() }
+                if (digits.length == 16 && (digits[0] == '5' || digits[0] == '6' || digits[0] == '9') && Normalizer.luhn(digits)) {
+                    add(Category.PRIVACY, if (chat) 0.85 else 0.35, "نوشتن شماره‌ی کارت بانکی", "")
+                    break
+                }
+            }
+            if (chat && PHONE_RE.containsMatchIn(d)) add(Category.PRIVACY, 0.45, "نوشتن شماره‌ی موبایل در گفتگو", "")
+            if (chat) {
+                for (m in TEN_RE.findAll(d)) {
+                    if (Normalizer.validNationalId(m.value)) { add(Category.PRIVACY, 0.6, "نوشتن کد ملی در گفتگو", ""); break }
+                }
+            }
         }
 
-        val strongSex = SEXTORTION_STRONG.count { lower.contains(it) }
-        val hasMediaOrLeak = MEDIA_WORDS.any { lower.contains(it) } ||
-            listOf("منتشر", "پخش", "leak", "expose", "nudes").any { lower.contains(it) }
-        val weakSex = SEXTORTION_WEAK.any { lower.contains(it) } && MEDIA_WORDS.any { lower.contains(it) }
-        if ((strongSex > 0 && hasMediaOrLeak) || weakSex) {
-            consider(Category.SEXTORTION, 82 + 5 * min(strongSex, 3), null, "تهدید به انتشار عکس/فیلم یا اخاذی")
+        // 5) links
+        for ((c, res) in urlHits) add(c, res.score, res.reasons.firstOrNull() ?: "لینک پرخطر", "")
+        val phish = UrlIntel.find(text).map { UrlIntel.analyze(it) }.filter { it.cat == Category.NONE && it.score >= 0.3 }
+        if (phish.isNotEmpty() && !urlHits.containsKey(Category.PHISHING)) {
+            // weak link hints count a little, so a risky link plus a scary sentence adds up
+            add(Category.SCAM, 0.2, phish[0].reasons.firstOrNull() ?: "لینک کمی مشکوک", "")
         }
 
-        val groomingStrong = GROOM_STRONG.count { lower.contains(it) }
-        val groomingWeak = GROOM_WEAK.count { lower.contains(it) }
-        if ((groomingStrong > 0 && groomingWeak > 0) || groomingStrong >= 2) {
-            consider(Category.GROOMING, 88, null, "درخواست محتوای خصوصی همراه با پنهان‌کاری یا قطع ارتباط")
-        } else if (groomingStrong > 0 && source == Source.MESSAGE) {
-            consider(Category.GROOMING, 78, null, "نشانه‌های پنهان‌کاری یا درخواست خصوصی در پیام")
+        // 6) build verdicts
+        val out = ArrayList<GuardVerdict>()
+        for ((c, s) in survive) {
+            val score = min(99, Math.round((1.0 - s) * 100.0).toInt())
+            if (score < 30) continue
+            val ev = if (c.showEvidence) (evidence[c] ?: "") else ""
+            out.add(GuardVerdict(c, score, urlHits[c]?.host, (reasons[c] ?: ArrayList<String>()).take(3), ev))
         }
-
-        // Run the broader decision engine on both screen text and notifications.
-        // Its score is only one signal; a suspicious URL alone is never treated as proof.
-        val report = PreActionEngine.inspect(text, null, emptyList())
-        if (report.riskScore >= 62 && best.score < 70) {
-            val category = if (hasUrl) Category.PHISHING else Category.SCAM
-            consider(category, report.riskScore, hosts.firstOrNull(), report.findings.firstOrNull()?.title ?: "ترکیب چند نشانه نیازمند بررسی")
-        }
-        return if (best.category == Category.NONE) NONE_VERDICT else best.copy(host = best.host ?: bestHost)
-    }
-}
-
-/** Gentle, honest copy. Never shaming. */
-object Copy {
-    fun forRole(isChild: Boolean, c: Category): Msg = if (isChild) child(c) else citizen(c)
-
-    private fun child(c: Category): Msg = when (c) {
-        Category.ADULT -> Msg("🌿", "این صفحه برای تو نیست", "grag جلوی این صفحه را گرفت چون برای سن تو مناسب نیست. اگر فکر می‌کنی اشتباه شده، با پدر یا مادرت حرف بزن؛ آن‌ها هم باخبر شدند تا کنارت باشند.")
-        Category.GAMBLING -> Msg("🎲", "این‌جا قمار است", "قمار و شرط‌بندی خطرناک است. grag جلوی ادامه را گرفت و به والدینت خبر داد.")
-        Category.PHISHING -> Msg("🎣", "این لینک تله است", "نشانه‌های لینک فریبنده دیده شد. رمز، کد پیامکی یا اطلاعات کارتت را وارد نکن و از والدینت کمک بگیر.")
-        Category.SCAM, Category.INVESTMENT -> Msg("💸", "مراقب پولت باش", "این محتوا نشانه‌های کلاهبرداری یا وعده مالی غیرواقعی دارد. پول، رمز یا کدی نفرست و به والدینت نشان بده.")
-        Category.MALWARE -> Msg("🔒", "دسترسی خطرناک", "درخواست نصب برنامه یا کنترل از راه دور مشکوک است. چیزی نصب نکن و دسترسی نده.")
-        Category.SEXTORTION -> Msg("🛡️", "تو مقصر نیستی", "پاسخ نده و پولی نفرست. پیام را نگه دار و همین حالا به یک بزرگسال مورداعتماد نشان بده.")
-        Category.GROOMING -> Msg("💛", "این درخواست مشکوک است", "کسی که عکس خصوصی می‌خواهد یا می‌گوید به کسی نگو، ممکن است قصد سوءاستفاده داشته باشد. جواب نده و به والدینت بگو.")
-        Category.TAMPER -> Msg("🔒", "این بخش قفل است", "برای تغییر این تنظیمات کد والد لازم است.")
-        Category.WELLBEING -> Msg("💜", "حواسم به تو هست", "اگر حالت خوب نیست، با یک فرد مورداعتماد صحبت کن. تنها نیستی.")
-        Category.PAYMENT -> Msg("💸", "یک لحظه صبر کن", "قبل از پرداخت، مبلغ و فروشنده را با والدینت بررسی کن.")
-        else -> Msg("🛡️", "grag مراقب است", "یک مورد نیازمند بررسی دیده شد.")
-    }
-
-    private fun citizen(c: Category): Msg = when (c) {
-        Category.PHISHING -> Msg("🎣", "این لینک مشکوک است", "نشانه‌های فیشینگ دیده شد. رمز، کد پیامکی یا اطلاعات کارت را وارد نکنید؛ مقصد را از مسیر رسمی بررسی کنید.")
-        Category.SCAM -> Msg("💸", "احتمال کلاهبرداری", "این محتوا چند نشانه فریب دارد. پول یا کد تأیید نفرستید و از راه رسمی راستی‌آزمایی کنید.")
-        Category.INVESTMENT -> Msg("📉", "وعده سود تضمینی خطرناک است", "هیچ سود سرمایه‌گذاری واقعی تضمین‌شده نیست. قبل از واریز، مجوز و هویت ارائه‌دهنده را مستقل بررسی کنید.")
-        Category.MALWARE -> Msg("🔒", "درخواست دسترسی مشکوک", "نصب ابزار کنترل از راه دور یا اشتراک صفحه را متوقف کنید؛ به تماس‌گیرنده اجازه کنترل گوشی ندهید.")
-        Category.SEXTORTION -> Msg("🛡️", "این اخاذی است؛ شما مقصر نیستید", "پاسخ ندهید و پولی نپردازید. شواهد را نگه دارید، حساب را مسدود و از مسیر رسمی گزارش کنید.")
-        Category.GROOMING -> Msg("💛", "درخواست مشکوک", "این پیام نشانه‌های پنهان‌کاری یا سوءاستفاده دارد. اطلاعات خصوصی نفرستید.")
-        Category.ADULT -> Msg("🌿", "محتوای بزرگسال", "این محتوا ممکن است با ترجیحات یا محدودیت‌های شما ناسازگار باشد.")
-        Category.GAMBLING -> Msg("🎲", "خطر شرط‌بندی", "شرط‌بندی می‌تواند به زیان مالی و وابستگی منجر شود. پرداخت یا واریز را متوقف کنید.")
-        Category.WELLBEING -> Msg("💜", "حواسم به شما هست", "اگر حالتان خوب نیست، با فرد مورداعتماد یا خدمات حمایتی محل زندگی‌تان صحبت کنید.")
-        Category.PAYMENT -> Msg("💸", "قبل از پرداخت بررسی کنید", "مبلغ، گیرنده و نشانی را از مسیر مستقل بررسی کنید. هیچ‌کس نباید کد یک‌بارمصرف شما را بگیرد.")
-        else -> Msg("🛡️", "grag هشدار می‌دهد", "یک مورد نیازمند بررسی دیده شد.")
+        out.sortWith(compareByDescending<GuardVerdict> { if (it.score >= 55) it.category.severity * 100 + it.score else it.score })
+        return out
     }
 }

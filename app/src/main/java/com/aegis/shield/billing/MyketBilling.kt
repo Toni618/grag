@@ -28,7 +28,8 @@ object MyketBilling {
     private const val BIND = "ir.mservices.market.InAppBillingService.BIND"
 
     var launcher: ((IntentSender) -> Unit)? = null
-    var price by mutableStateOf<String?>(null)
+    var priceMonth by mutableStateOf<String?>(null)
+    var price3Month by mutableStateOf<String?>(null)
     var message by mutableStateOf<String?>(null)
     var busy by mutableStateOf(false)
 
@@ -55,29 +56,32 @@ object MyketBilling {
         Thread {
             try {
                 val b = Bundle()
-                b.putStringArrayList("ITEM_ID_LIST", arrayListOf(LicenseConfig.SKU))
+                b.putStringArrayList("ITEM_ID_LIST", arrayListOf(LicenseConfig.SKU_MONTH, LicenseConfig.SKU_3MONTH))
                 val r = svc.getSkuDetails(3, ctx.packageName, "inapp", b)
                 if (r.getInt("RESPONSE_CODE", 6) == 0) {
                     val list = r.getStringArrayList("DETAILS_LIST")
-                    if (!list.isNullOrEmpty()) price = JSONObject(list[0]).optString("price", "")
+                    if (list != null) for (row in list) {
+                        val o = JSONObject(row)
+                        val pr = o.optString("price", "")
+                        if (pr.isBlank()) continue
+                        when (o.optString("productId")) {
+                            LicenseConfig.SKU_MONTH -> priceMonth = pr
+                            LicenseConfig.SKU_3MONTH -> price3Month = pr
+                        }
+                    }
                 }
             } catch (e: Exception) {
             }
         }.start()
     }
 
-    fun buy(ctx: Context) {
-        // Never start a charge flow while the signing key is still a placeholder.
-        if (LicenseConfig.RSA_KEY.startsWith("REPLACE")) {
-            message = "کلید عمومی مایکت هنوز تنظیم نشده؛ برای جلوگیری از پرداخت ناموفق، خرید آغاز نشد."
-            return
-        }
+    fun buy(ctx: Context, sku: String) {
         val svc = service
-        if (svc == null) { connect(ctx) { buy(ctx) }; return }
+        if (svc == null) { connect(ctx) { buy(ctx, sku) }; return }
         busy = true
         Thread {
             try {
-                val r = svc.getBuyIntent(3, ctx.packageName, LicenseConfig.SKU, "inapp", "grag")
+                val r = svc.getBuyIntent(3, ctx.packageName, sku, "inapp", "grag")
                 when (r.getInt("RESPONSE_CODE", 6)) {
                     0 -> {
                         val pi = r.getParcelable<PendingIntent>("BUY_INTENT")
@@ -127,13 +131,14 @@ object MyketBilling {
         if (!verify(json, sig)) { message = "امضای خرید معتبر نیست."; return }
         try {
             val o = JSONObject(json)
-            if (o.optString("productId") != LicenseConfig.SKU) return
+            val days = LicenseConfig.daysFor(o.optString("productId"))
+            if (days == 0) return
             if (o.optInt("purchaseState", 0) != 0) return
             if (o.optString("packageName") != ctx.packageName) return
             val token = o.getString("purchaseToken")
             if (License.claimToken(ctx, token)) {
-                License.extend(ctx)
-                message = "اشتراک یک‌ماهه فعال شد ✅"
+                License.extend(ctx, days)
+                message = "اشتراک فعال شد ✅ (" + days + " روز)"
                 Bus.tick = Bus.tick + 1
                 main.post { GuardForegroundService.start(ctx) }
             }

@@ -23,11 +23,11 @@ object AlertNotifier {
     fun ensureChannels(ctx: Context) {
         if (Build.VERSION.SDK_INT < 26) return
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        val g = NotificationChannel(CH_GUARD, "محافظ همیشگی grag", NotificationManager.IMPORTANCE_LOW)
-        g.description = "نشان می‌دهد grag فعال است"
+        val g = NotificationChannel(CH_GUARD, "نگهبان همیشگی گراگ", NotificationManager.IMPORTANCE_LOW)
+        g.description = "نشان می‌دهد گراگ فعال است"
         g.setShowBadge(false)
         nm.createNotificationChannel(g)
-        val a = NotificationChannel(CH_ALERT, "هشدارهای grag", NotificationManager.IMPORTANCE_HIGH)
+        val a = NotificationChannel(CH_ALERT, "هشدارهای گراگ", NotificationManager.IMPORTANCE_HIGH)
         a.description = "هشدار لینک‌ها و پیام‌های خطرناک"
         nm.createNotificationChannel(a)
     }
@@ -39,13 +39,13 @@ object AlertNotifier {
 
     fun foreground(ctx: Context): Notification {
         val text = when (Prefs.get(ctx).role) {
-            Role.CHILD -> "محافظ فرزند فعال است و مراقب شماست"
+            Role.CHILD -> "سروش مراقب توست؛ گراگ فعال است"
             Role.PARENT -> "پیوند والدین فعال است و هشدارها را می‌گیرد"
-            else -> "محافظ شهروند فعال است"
+            else -> "سروش مراقب شماست؛ گراگ فعال است"
         }
         return NotificationCompat.Builder(ctx, CH_GUARD)
             .setSmallIcon(R.drawable.ic_stat_vero)
-            .setContentTitle("grag")
+            .setContentTitle("گراگ")
             .setContentText(text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

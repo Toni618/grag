@@ -21,20 +21,14 @@ jobs:
           java-version: "17"
           distribution: "temurin"
 
-      - name: Setup Gradle 8.7
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
 
-      - name: Verify Gradle
-        run: |
-          set -euo pipefail
-          gradle --version
-          gradle --version | grep -q "Gradle 8.7"
-
       - name: Install Android SDK packages
         run: |
-          set -euo pipefail
+          set -e
           SDK_DIR="$HOME/android-sdk"
           mkdir -p "$SDK_DIR/cmdline-tools/latest"
           curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdtools.zip
@@ -50,44 +44,45 @@ jobs:
           yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Package offline Persian and English OCR models
+      - name: Download app font (optional)
+        continue-on-error: true
         run: |
-          set -euo pipefail
-          mkdir -p app/src/main/assets/tessdata
-          curl -fL --retry 3 https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/fas.traineddata -o app/src/main/assets/tessdata/fas.traineddata
-          curl -fL --retry 3 https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/eng.traineddata -o app/src/main/assets/tessdata/eng.traineddata
-          test -s app/src/main/assets/tessdata/fas.traineddata
-          test -s app/src/main/assets/tessdata/eng.traineddata
+          mkdir -p app/src/main/assets/fonts
+          curl -fsSL -o app/src/main/assets/fonts/app.ttf \
+            "https://github.com/rastikerdar/vazirmatn/raw/master/fonts/ttf/Vazirmatn-Regular.ttf" || rm -f app/src/main/assets/fonts/app.ttf
 
       - name: Build Signed Release APK
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'aegis2026shield' }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'aegis_key' }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'aegis2026shield' }}
-          MYKET_RSA_KEY: ${{ secrets.MYKET_RSA_KEY }}
-          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          set -euo pipefail
-          test -n "$KEYSTORE_B64" || { echo "::error::KEYSTORE_B64 secret is missing"; exit 1; }
-          echo "$KEYSTORE_B64" | base64 -d > app/release-keystore.jks
-          test -s app/release-keystore.jks
-          keytool -list -keystore app/release-keystore.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS"
-          gradle assembleRelease --no-daemon --max-workers=2 --stacktrace
+          set -e
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::KEYSTORE_B64 / KEYSTORE_PASSWORD secrets are missing. Run ./setup_and_release.sh once. Release cancelled."
+            exit 1
+          fi
+          mkdir -p signing
+          echo "$KEYSTORE_B64" | base64 -d > signing/grag-release.jks
+          test -s signing/grag-release.jks
+          export KEYSTORE_FILE=signing/grag-release.jks
+          export KEY_ALIAS=${KEY_ALIAS:-aegis_key}
+          export KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}
+          keytool -list -keystore "$KEYSTORE_FILE" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          gradle assembleRelease -PversionCode=${{ github.run_number }} --no-daemon --max-workers=2
           mkdir -p dist
           APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
           test -n "$APK_PATH"
-          cp "$APK_PATH" "dist/grag-v3.0.${GITHUB_RUN_NUMBER}.apk"
+          cp "$APK_PATH" dist/grag-v3.${{ github.run_number }}.apk
+          rm -f signing/grag-release.jks
 
       - name: Publish to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: grag-v3.0.${{ github.run_number }}
-          name: "GRAG 3.0.${{ github.run_number }}"
-          body: |
-            GRAG 3.0 — upgraded on-device text, notification and visible-screen OCR checks.
-            OCR reads Persian/English text from sampled screenshots; it is not a general image/video scene classifier.
-            Availability and blocking depend on Android accessibility/screenshot restrictions and the app's permissions.
-          files: dist/grag-v3.0.${{ github.run_number }}.apk
+          tag_name: v3.${{ github.run_number }}
+          name: "grag v3.${{ github.run_number }}"
+          body: "گراگ: نگهبان خانواده با سروش. بخش‌های شهروند، والد و فرزند."
+          files: dist/grag-v3.${{ github.run_number }}.apk
           draft: false
           prerelease: false

@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +27,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -35,35 +38,57 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aegis.shield.ui.theme.*
 
+/** Lapis night with a faint eight-pointed-star lattice (گره) and a warm glow of the accent colour. */
 @Composable
 fun VeroBackground(accent: Color, content: @Composable BoxScope.() -> Unit) {
     val t = rememberInfiniteTransition(label = "bg")
     val drift by t.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(16000, easing = LinearEasing), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Reverse),
         label = "drift"
     )
     Box(
         Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(listOf(Color(0xFF0B1022), Color(0xFF121838), Color(0xFF0A0F22)))
-            )
+            .background(Brush.verticalGradient(listOf(LapisDeep, Color(0xFF0C1C44), Color(0xFF07122B))))
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            fun blob(c: Color, cx: Float, cy: Float, r: Float) {
+            fun glow(c: Color, cx: Float, cy: Float, r: Float) {
                 drawCircle(
                     brush = Brush.radialGradient(listOf(c, Color.Transparent), center = Offset(cx, cy), radius = r),
-                    radius = r,
-                    center = Offset(cx, cy)
+                    radius = r, center = Offset(cx, cy)
                 )
             }
-            blob(accent.copy(alpha = 0.40f), w * (0.82f - 0.12f * drift), h * (0.10f + 0.05f * drift), w * 0.75f)
-            blob(Rose.copy(alpha = 0.18f), w * (0.08f + 0.10f * drift), h * 0.48f, w * 0.65f)
-            blob(Mint.copy(alpha = 0.16f), w * 0.72f, h * (0.92f - 0.06f * drift), w * 0.80f)
+            glow(accent.copy(alpha = 0.30f), w * (0.80f - 0.10f * drift), h * (0.08f + 0.04f * drift), w * 0.75f)
+            glow(Turquoise.copy(alpha = 0.10f), w * 0.1f, h * 0.55f, w * 0.7f)
+            glow(Flame.copy(alpha = 0.10f), w * 0.8f, h * (0.95f - 0.05f * drift), w * 0.8f)
+            // star lattice
+            val step = w / 5.2f
+            val rr = step * 0.30f
+            val col = Gold.copy(alpha = 0.055f)
+            var y = 0f
+            var row = 0
+            while (y < h + step) {
+                var x = if (row % 2 == 0) 0f else step / 2f
+                while (x < w + step) {
+                    val path = Path()
+                    for (i in 0 until 16) {
+                        val ang = Math.PI * i / 8.0 - Math.PI / 2
+                        val r = if (i % 2 == 0) rr else rr * 0.62f
+                        val px = x + (r * Math.cos(ang)).toFloat()
+                        val py = y + (r * Math.sin(ang)).toFloat()
+                        if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    }
+                    path.close()
+                    drawPath(path, col, style = Stroke(width = 1.2f))
+                    x += step
+                }
+                y += step / 2f
+                row++
+            }
         }
         content()
     }
@@ -72,18 +97,18 @@ fun VeroBackground(accent: Color, content: @Composable BoxScope.() -> Unit) {
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    tint: Color = Color.White,
+    tint: Color = Gold,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(22.dp)
     var m = modifier
         .fillMaxWidth()
         .clip(shape)
-        .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.15f), tint.copy(alpha = 0.05f))))
+        .background(Brush.linearGradient(listOf(Color(0x33123066), Color(0x220B1A40))))
         .border(
             1.dp,
-            Brush.linearGradient(listOf(Color.White.copy(alpha = 0.38f), Color.White.copy(alpha = 0.06f))),
+            Brush.linearGradient(listOf(Gold.copy(alpha = 0.55f), tint.copy(alpha = 0.18f), Gold.copy(alpha = 0.25f))),
             shape
         )
     if (onClick != null) m = m.clickable(onClick = onClick)
@@ -112,7 +137,7 @@ fun GlassButton(
     ) {
         Text(
             text,
-            color = if (enabled) Color(0xFF0B1022) else TextSecondary,
+            color = if (enabled) LapisDeep else TextSecondary,
             fontWeight = FontWeight.Bold,
             fontSize = 15.sp
         )
@@ -124,16 +149,19 @@ fun GlassField(
     value: String,
     onChange: (String) -> Unit,
     hint: String,
-    keyboard: KeyboardOptions = KeyboardOptions.Default
+    keyboard: KeyboardOptions = KeyboardOptions.Default,
+    password: Boolean = false,
+    singleLine: Boolean = true
 ) {
     val shape = RoundedCornerShape(16.dp)
     BasicTextField(
         value = value,
         onValueChange = onChange,
-        singleLine = true,
+        singleLine = singleLine,
+        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = keyboard,
         textStyle = TextStyle(color = TextPrimary, fontSize = 15.sp),
-        cursorBrush = SolidColor(Mint),
+        cursorBrush = SolidColor(Gold),
         modifier = Modifier.fillMaxWidth(),
         decorationBox = { inner ->
             Box(
@@ -151,17 +179,33 @@ fun GlassField(
     )
 }
 
+/** Emblem: a gold eight-pointed star medallion holding a flame of light. */
 @Composable
 fun VeroLogo(size: Int = 72) {
-    Box(
-        Modifier
-            .size(size.dp)
-            .clip(RoundedCornerShape((size * 0.3f).dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF3B2FB8), Color(0xFF7B6CFF), Color(0xFF2DD4BF))))
-            .border(1.dp, Color(0x66FFFFFF), RoundedCornerShape((size * 0.3f).dp)),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(Icons.Rounded.Shield, null, tint = Color.White, modifier = Modifier.size((size * 0.56f).dp))
+    Canvas(Modifier.size(size.dp)) {
+        val s = this.size.minDimension
+        val c = Offset(s / 2f, s / 2f)
+        drawCircle(Brush.radialGradient(listOf(Color(0xFF1B3E8A), LapisDeep), center = c, radius = s / 2f), radius = s / 2f, center = c)
+        val star = Path()
+        for (i in 0 until 16) {
+            val ang = Math.PI * i / 8.0 - Math.PI / 2
+            val r = if (i % 2 == 0) s * 0.47f else s * 0.34f
+            val px = c.x + (r * Math.cos(ang)).toFloat()
+            val py = c.y + (r * Math.sin(ang)).toFloat()
+            if (i == 0) star.moveTo(px, py) else star.lineTo(px, py)
+        }
+        star.close()
+        drawPath(star, Gold, style = Stroke(width = s * 0.035f))
+        val f = Path()
+        f.moveTo(c.x, s * 0.2f)
+        f.cubicTo(s * 0.72f, s * 0.42f, s * 0.70f, s * 0.72f, c.x, s * 0.74f)
+        f.cubicTo(s * 0.30f, s * 0.72f, s * 0.28f, s * 0.42f, c.x, s * 0.2f)
+        drawPath(f, Brush.verticalGradient(listOf(Saffron, Flame), startY = s * 0.2f, endY = s * 0.74f))
+        val g = Path()
+        g.moveTo(c.x, s * 0.42f)
+        g.cubicTo(s * 0.60f, s * 0.55f, s * 0.59f, s * 0.68f, c.x, s * 0.69f)
+        g.cubicTo(s * 0.41f, s * 0.68f, s * 0.40f, s * 0.55f, c.x, s * 0.42f)
+        drawPath(g, Color(0xFFFBE9B0))
     }
 }
 

@@ -1,15 +1,12 @@
-#!/data/data/com.termux/files/usr/bin/bash
-# Re-upload the EXISTING signing key only. Do not generate a replacement for an app already released.
-set -euo pipefail
-command -v gh >/dev/null 2>&1 || { echo "ابتدا gh را نصب و وارد حساب GitHub شوید."; exit 1; }
-REPO=${1:-Toni618/grag}
-KEY="$HOME/grag.jks"
-if [ ! -f "$KEY" ] && [ -f "$HOME/storage/downloads/grag-KEEP-SAFE.jks" ]; then
-  KEY="$HOME/storage/downloads/grag-KEEP-SAFE.jks"
-fi
-if [ ! -s "$KEY" ]; then
-  echo "کلید امضای قبلی پیدا نشد. کلید تازه نسازید؛ امضای نسخه‌های قبلی را از بین می‌برد."
-  exit 2
-fi
-base64 -w0 "$KEY" | gh secret set KEYSTORE_B64 --repo "$REPO"
-echo "کلید موجود در GitHub Secret ذخیره شد؛ کلید جدید ساخته نشد."
+#!/usr/bin/env bash
+# Only needed if you lose signing/. A key is already created for you in signing/.
+# Creates a NEW permanent key. WARNING: apps signed with another key cannot be updated in place.
+set -e
+command -v keytool >/dev/null 2>&1 || { echo "Install JDK 17 first (Termux: pkg install openjdk-17)"; exit 1; }
+mkdir -p signing
+[ -f signing/grag-release.jks ] && { echo "signing/grag-release.jks already exists. Refusing to overwrite."; exit 1; }
+PASS=$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)
+keytool -genkeypair -keystore signing/grag-release.jks -alias grag -keyalg RSA -keysize 4096 -validity 36500 \
+  -storepass "$PASS" -keypass "$PASS" -dname "CN=Grag, OU=Mobile, O=Grag, C=IR"
+printf 'storeFile=signing/grag-release.jks\nstorePassword=%s\nkeyAlias=grag\nkeyPassword=%s\n' "$PASS" "$PASS" > signing/keystore.properties
+echo "Created signing/. Back it up somewhere safe (never commit it)."

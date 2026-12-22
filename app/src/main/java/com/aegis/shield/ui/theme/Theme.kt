@@ -11,24 +11,37 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 
-val InkBg = Color(0xFF0B1022)
-val Violet = Color(0xFF9A8CFF)
-val Mint = Color(0xFF45E3C8)
-val Rose = Color(0xFFFF8FB1)
-val Sky = Color(0xFF74C7FF)
-val Amber = Color(0xFFFFC857)
-val Danger = Color(0xFFFF6B8A)
+// Persian palette: lapis (لاجورد), turquoise (فیروزه), gold (زر), flame (فروغ), ivory (عاج), cypress (سرو), pomegranate (انار)
+val Lapis = Color(0xFF0F2552)
+val LapisDeep = Color(0xFF081633)
+val Turquoise = Color(0xFF3CC6B4)
+val Gold = Color(0xFFE2B659)
+val Flame = Color(0xFFF59A3D)
+val Ivory = Color(0xFFF6EFDD)
+val Cypress = Color(0xFF3F8F6B)
+val Anar = Color(0xFFD8514A)
+val Saffron = Color(0xFFF2C14E)
+val LapisLight = Color(0xFF6FA8E8)
 
-val TextPrimary = Color(0xFFF3F6FC)
-val TextSecondary = Color(0xFFA5B1CC)
+// names used across the screens
+val InkBg = LapisDeep
+val Mint = Turquoise
+val Violet = Gold
+val Rose = Anar
+val Sky = LapisLight
+val Amber = Saffron
+val Danger = Color(0xFFE5604F)
 
-private val VeroDarkScheme = darkColorScheme(
-    primary = Violet,
-    secondary = Mint,
-    tertiary = Amber,
+val TextPrimary = Ivory
+val TextSecondary = Color(0xFFB7BFD3)
+
+private val Scheme = darkColorScheme(
+    primary = Gold,
+    secondary = Turquoise,
+    tertiary = Flame,
     error = Danger,
-    background = InkBg,
-    surface = Color(0xFF131A33),
+    background = LapisDeep,
+    surface = Lapis,
     onBackground = TextPrimary,
     onSurface = TextPrimary
 )
@@ -44,7 +57,7 @@ fun AegisTheme(content: @Composable () -> Unit) {
             FontFamily.Default
         }
     }
-    MaterialTheme(colorScheme = VeroDarkScheme) {
+    MaterialTheme(colorScheme = Scheme) {
         ProvideTextStyle(TextStyle(fontFamily = family)) { content() }
     }
 }

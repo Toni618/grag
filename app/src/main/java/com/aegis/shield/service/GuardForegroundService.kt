@@ -1,18 +1,20 @@
 package com.aegis.shield.service
 
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.aegis.shield.billing.License
 import com.aegis.shield.data.Prefs
 import com.aegis.shield.data.Role
 import com.aegis.shield.engine.GuardActions
 
-/** Keeps the guard alive and visible (persistent notification) so protection is always on. */
+/** Keeps the guard alive and visible so protection is always on; restarts itself if swiped away. */
 class GuardForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -29,11 +31,33 @@ class GuardForegroundService : Service() {
             stopSelf()
         }
         val p = Prefs.get(this)
+        if (p.role != Role.NONE) Watchdog.schedule(this)
         if (p.role == Role.CHILD && p.childActive) {
             ReportScheduler.schedule(this)
             if (!License.active(this)) GuardActions.tamper(this, "اشتراک به پایان رسید و محافظ متوقف است")
         }
         return START_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        try {
+            val pi = PendingIntent.getService(
+                this, 5, Intent(this, GuardForegroundService::class.java),
+                PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val am = getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+            am.set(android.app.AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + 2000, pi)
+        } catch (e: Exception) {
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onDestroy() {
+        val p = Prefs.get(this)
+        if (p.role != Role.NONE) {
+            try { ContextCompat.startForegroundService(this, Intent(this, GuardForegroundService::class.java)) } catch (e: Exception) { }
+        }
+        super.onDestroy()
     }
 
     companion object {

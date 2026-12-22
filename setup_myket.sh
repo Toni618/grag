@@ -1,18 +1,11 @@
-#!/data/data/com.termux/files/usr/bin/bash
-# Usage: ./setup_myket.sh "<Base64 RSA public key>" [SKU] [owner/repo]
-set -euo pipefail
-if [ "$#" -lt 1 ] || [ -z "${1:-}" ]; then
-  echo 'کلید عمومی Base64 مایکت را به‌عنوان آرگومان اول وارد کنید.'
-  exit 2
-fi
-command -v gh >/dev/null 2>&1 || { echo 'برای ذخیره امن کلید، gh را نصب و وارد GitHub شوید.'; exit 2; }
-gh auth status >/dev/null 2>&1 || { echo 'ابتدا gh auth login را اجرا کنید.'; exit 2; }
-printf '%s' "$1" | base64 -d >/dev/null 2>&1 || { echo 'کلید عمومی، Base64 معتبر نیست.'; exit 2; }
-SKU=${2:-grag_month}
-REPO=${3:-Toni618/grag}
-case "$SKU" in *[!A-Za-z0-9._-]*|'') echo 'شناسه محصول فقط می‌تواند شامل حروف، عدد، نقطه، خط تیره و زیرخط باشد.'; exit 2 ;; esac
-printf '%s' "$1" | gh secret set MYKET_RSA_KEY --repo "$REPO"
+#!/usr/bin/env bash
+# Usage: ./setup_myket.sh "<RSA public key from the Myket panel>" [monthly-sku] [3-month-sku]
+# Defaults: grag_month (60,000 toman, 30 days) and grag_3month (150,000 toman, 90 days).
+# Create both products in the Myket panel (in-app, consumable) and set their prices there.
+set -e
 F=app/src/main/java/com/aegis/shield/billing/LicenseConfig.kt
-sed -i "s|SKU = \".*\"|SKU = \"$SKU\"|" "$F"
-echo "کلید عمومی فقط در GitHub Secret با نام MYKET_RSA_KEY ذخیره شد. SKU=$SKU"
-echo "در پنل مایکت، همین شناسه را به‌صورت کالای مصرفی ۳۰ روزه با قیمت ۲۵۰٬۰۰۰ تومان تعریف کن."
+[ -n "$1" ] || { echo "Usage: $0 <RSA_KEY> [monthly-sku] [3month-sku]"; exit 1; }
+sed -i "s|RSA_KEY = \".*\"|RSA_KEY = \"$1\"|" "$F"
+[ -n "$2" ] && sed -i "s|SKU_MONTH = \".*\"|SKU_MONTH = \"$2\"|" "$F"
+[ -n "$3" ] && sed -i "s|SKU_3MONTH = \".*\"|SKU_3MONTH = \"$3\"|" "$F"
+grep -n "RSA_KEY\|SKU_" "$F" | cut -c1-100

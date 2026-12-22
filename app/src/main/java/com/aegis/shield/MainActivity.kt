@@ -13,7 +13,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
-import com.aegis.shield.daily.DailyAssistantActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -50,7 +49,7 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 AegisTheme {
                     VeroApp(shared) {
-                        startActivity(Intent(this@MainActivity, DailyAssistantActivity::class.java))
+                        startActivity(Intent(this@MainActivity, HelperActivity::class.java))
                     }
                 }
             }
@@ -72,7 +71,10 @@ fun VeroApp(shared: String?, openDailyAssistant: () -> Unit) {
         MyketBilling.connect(ctx) { MyketBilling.restore(ctx) }
     }
     LaunchedEffect(role) {
-        if (role != Role.NONE) GuardForegroundService.start(ctx)
+        if (role != Role.NONE) {
+            GuardForegroundService.start(ctx)
+            com.aegis.shield.service.Watchdog.schedule(ctx)
+        }
     }
 
     val reset = { prefs.role = Role.NONE; role = Role.NONE }
@@ -89,10 +91,10 @@ fun VeroApp(shared: String?, openDailyAssistant: () -> Unit) {
             ExtendedFloatingActionButton(
                 onClick = openDailyAssistant,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(18.dp),
-                containerColor = com.aegis.shield.ui.theme.Mint,
+                containerColor = com.aegis.shield.ui.theme.Gold,
                 contentColor = com.aegis.shield.ui.theme.InkBg
             ) {
-                Text("تصمیم‌یار GRAG  ✦")
+                Text("سروش ✦")
             }
         }
     }

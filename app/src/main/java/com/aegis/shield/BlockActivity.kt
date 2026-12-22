@@ -14,16 +14,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.aegis.shield.data.Prefs
 import com.aegis.shield.data.Role
 import com.aegis.shield.engine.Category
 import com.aegis.shield.engine.Copy
-import com.aegis.shield.ui.GlassButton
-import com.aegis.shield.ui.GlassCard
-import com.aegis.shield.ui.VeroBackground
+import com.aegis.shield.ui.*
 import com.aegis.shield.ui.theme.*
 
-/** The soft "stop" screen: calm, no shaming, honest about telling the parent. */
+/** The gentle "stop" page: calm, no shaming. */
 class BlockActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,28 +33,28 @@ class BlockActivity : ComponentActivity() {
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 AegisTheme {
-                    VeroBackground(if (child) Sky else Mint) {
+                    VeroBackground(Flame) {
                         Column(
                             Modifier.fillMaxSize().padding(24.dp),
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            GlassCard(tint = if (child) Sky else Mint) {
+                            GlassCard(tint = Flame) {
                                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    androidx.compose.ui.viewinterop.AndroidView(
-                                        factory = { c -> com.aegis.shield.ui.MascotView(c).also { it.mood = com.aegis.shield.ui.MascotMood.STOP } },
-                                        modifier = Modifier.size(150.dp)
+                                    AndroidView(
+                                        factory = { c -> MascotView(c).also { it.mood = MascotMood.STOP } },
+                                        modifier = Modifier.size(140.dp)
                                     )
-                                    Spacer(Modifier.height(10.dp))
+                                    Spacer(Modifier.height(8.dp))
                                     Text(msg.title, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                                     Spacer(Modifier.height(10.dp))
-                                    Text(msg.body, color = TextSecondary, fontSize = 15.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
+                                    Text(msg.body, color = TextSecondary, fontSize = 15.sp, lineHeight = 25.sp, textAlign = TextAlign.Center)
                                     if (host.isNotBlank()) {
                                         Spacer(Modifier.height(8.dp))
                                         Text(host, color = TextSecondary, fontSize = 12.sp)
                                     }
                                     Spacer(Modifier.height(18.dp))
-                                    GlassButton("برگشت به جای امن", if (child) Sky else Mint) { finish() }
+                                    GlassButton("برگشت به جای امن", Turquoise) { finish() }
                                 }
                             }
                         }
